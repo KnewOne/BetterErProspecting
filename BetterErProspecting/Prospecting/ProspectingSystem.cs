@@ -1,5 +1,6 @@
 ﻿using BetterErProspecting.Extensions;
 using BetterErProspecting.Tracking;
+using ProperVersion;
 using Vintagestory.API.Common.CommandAbbr;
 
 namespace BetterErProspecting.Prospecting;
@@ -348,11 +349,12 @@ public class ProspectingSystem : ModSystem {
     }
 
     private static void addHoDReadingsIfCan(ICoreServerAPI sapi, PropickReading readings, BlockPos pos, List<DelayedMessage> delayedMessages) {
-        HydrateOrDiedrateModSystem system = sapi.ModLoader.GetModSystem<HydrateOrDiedrateModSystem>();
-        // Latest bump to 2.2.13 due to modified namespace
-        var minVer = new Version("2.2.13");
-        if (new Version(system.Mod.Info.Version) <= minVer) {
-            delayedMessages.Add(new DelayedMessage($"[BetterEr Prospecting] Please update HydrateOrDietrade to at least {minVer.ToString()} for aquifer support"));
+        HydrateOrDiedrateModSystem system = sapi.ModLoader.GetModSystem<HydrateOrDiedrateModSystem>()!;
+        var minVer = new SemVer(2, 6, 0);
+        var hV = system.Mod.Info!.Version.Split("-")[0].Split('.');
+        var hodVer = new SemVer(int.Parse(hV[0]), int.Parse(hV[1]), int.Parse(hV[2]));
+        if (hodVer < minVer) {
+            delayedMessages.Add(new DelayedMessage($"[BetterEr Prospecting] Please update HydrateOrDietrade to at least {minVer} for aquifer support"));
             return;
         }
 
