@@ -351,9 +351,7 @@ public class ProspectingSystem : ModSystem {
     private static void addHoDReadingsIfCan(ICoreServerAPI sapi, PropickReading readings, BlockPos pos, List<DelayedMessage> delayedMessages) {
         HydrateOrDiedrateModSystem system = sapi.ModLoader.GetModSystem<HydrateOrDiedrateModSystem>()!;
         var minVer = new SemVer(2, 6, 0);
-        var hV = system.Mod.Info!.Version.Split("-")[0].Split('.');
-        var hodVer = new SemVer(int.Parse(hV[0]), int.Parse(hV[1]), int.Parse(hV[2]));
-        if (hodVer < minVer) {
+        if (SemVer.Parse(system.Mod.Info!.ModID) < minVer) {
             delayedMessages.Add(new DelayedMessage($"[BetterEr Prospecting] Please update HydrateOrDietrade to at least {minVer} for aquifer support"));
             return;
         }
