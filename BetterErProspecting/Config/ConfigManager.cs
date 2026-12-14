@@ -73,7 +73,7 @@ public static class ConfigManager {
         switch (version) {
             case 0:
                 var prevBl = json["DensityBlackListedOres"].Value<string>().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct();
-                json.Add("DensityBlackListOres", new JArray(prevBl));
+                json.Add("DensityBlacklist", new JArray(prevBl));
 
                 prevBl = json["StoneSearchBlackList"].Value<string>().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct();
                 json.Remove("StoneSearchBlackList");

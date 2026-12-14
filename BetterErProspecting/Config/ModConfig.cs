@@ -25,7 +25,7 @@ public class ModConfig {
     [Category("Density")] [Display(Name = "NewDensityDmg-setting")] [Description("NewDensityDmg-description")] [Range(1, 10)]
     public int NewDensityDmg = 3;
 
-    [Category("Density")] [Display(Name = "DensityBlackListOres-setting")] [Description("DensityBlackListOres-description")]
+    [Category("Density")] [Display(Name = "DensityBlacklist-setting")] [Description("DensityBlacklist-description")]
     public List<string> DensityBlacklist = [];
 
     [Category("Density")] [Display(Name = "CustomTrackedOres-setting")] [Description("CustomTrackedOres-description")]

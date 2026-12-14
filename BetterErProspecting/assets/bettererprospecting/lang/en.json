@@ -49,8 +49,8 @@
   "NewDensityMode-description": "Replaces vanilla mode with the new density mode",
   "NewDensityDmg-setting": "New Density Tool Damage",
   "NewDensityDmg-description": "Tool damage for new density mode",
-  "DensityBlackListOres-setting": "Density blacklist ores",
-  "DensityBlackListOres-description": "Ore codes ignored by density mode. Use ore type key (e.g. 'flint', not 'ore-flint'). Shared by proximity mode. Default if you're not sure.",
+  "DensityBlacklist-setting": "Density blacklist ores",
+  "DensityBlacklist-description": "Ore codes ignored by density mode. Use ore type key (e.g. 'flint', not 'ore-flint'). Shared by proximity mode. Default if you're not sure.",
   "CustomTrackedOres-setting": "Custom Tracked Ores",
   "CustomTrackedOres-description": "Check google sheet on mod's page. Ore codes tracked regardless of oremap. Use ore type key (e.g. 'flint', not 'ore-flint'). Default if you're not sure.",
 
