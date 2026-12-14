@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using BetterErProspecting.Item;
 using BetterErProspecting.Patches;
 using ConfigKit;
 using ConfigLib;
@@ -41,7 +42,7 @@ public static class ConfigManager {
         system.RegisterManagedConfig(BetterErProspect.ModId, Config, ModConfig.ConfigName, onSettingChanged: SettingChanged);
 
         void SettingChanged(string settingYamlCode) {
-            if (ModConfig.SettingsForceLoad.Contains(settingYamlCode)) {
+            if (ModConfig.SettingsForceLoad.Contains(settingYamlCode) || settingYamlCode == nameof(ModConfig.CustomTrackedOres)) {
                 ReloadTools();
             }
 

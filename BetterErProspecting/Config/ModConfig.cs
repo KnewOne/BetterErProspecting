@@ -28,6 +28,9 @@ public class ModConfig {
     [Category("Density")] [Display(Name = "DensityBlackListOres-setting")] [Description("DensityBlackListOres-description")]
     public List<string> DensityBlacklist = [];
 
+    [Category("Density")] [Display(Name = "CustomTrackedOres-setting")] [Description("CustomTrackedOres-description")]
+    public Dictionary<string, string> CustomTrackedOres = new();
+
     // Proximity
 
     [Category("Proximity")] [Display(Name = "AddProximityMode-setting")] [Description("AddProximityMode-description")]

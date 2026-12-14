@@ -1,4 +1,5 @@
-﻿using BetterErProspecting.Extensions;
+﻿using BetterErProspecting.Config;
+using BetterErProspecting.Extensions;
 using BetterErProspecting.Tracking;
 using ProperVersion;
 using Vintagestory.API.Common.CommandAbbr;
@@ -27,6 +28,7 @@ using Vintagestory.ServerMods;
 
 public class ProspectingSystem : ModSystem {
 	private static ILogger logger => BetterErProspect.Logger;
+    private static ModConfig config => BetterErProspect.Config;
 	private ICoreServerAPI sapi;
     private PptTracker pptTracker;
 
@@ -257,7 +259,7 @@ public class ProspectingSystem : ModSystem {
                 if (blacklistedCodes.Contains(typeKey))
 					return;
 
-                if (depositKeys.Contains(typeKey)) {
+                if (depositKeys.Contains(typeKey) || config.CustomTrackedOres.ContainsKey(typeKey)) {
                     codeToFoundCount[typeKey] = codeToFoundCount.GetValueOrDefault(typeKey, 0) + 1;
 				} else if (isOre) {
                     nopageVariant.Add(typeKey);

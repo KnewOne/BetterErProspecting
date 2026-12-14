@@ -22,11 +22,14 @@ namespace BetterErProspecting.Item;
 public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 	ICoreServerAPI sapi;
 	SkillItem[] toolModes;
-    private ILogger log => BetterErProspect.Logger;
+
+    private static ILogger log => BetterErProspect.Logger;
+    private static ModConfig Config => BetterErProspect.Config;
 
 	public const int densityRadius = GlobalConstants.ChunkSize;
     public static ModConfig config => ModConfig.Instance;
 
+    private static Dictionary<string, string>? codeToHandbook;
 
     /// <summary>
     ///  Register an outside mod's mode to the propick
@@ -59,9 +62,10 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 
 
         ConfigManager.ReloadTools += RegenerateToolModes;
+        ConfigManager.ReloadTools += RecalculateCodes;
     }
 
-    public void RegenerateToolModes() {
+    private void RegenerateToolModes() {
         ObjectCacheUtil.Delete(api, "proPickToolModes");
         toolModes = ObjectCacheUtil.GetOrCreate(api, "proPickToolModes", () => {
             var density = modeDataStorage["density"];
@@ -76,6 +80,16 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
             return modeDataStorage.Values.Where(m => m.Enabled).Select(m => m.Skill).ToArray();
 		});
 	}
+
+    private void RecalculateCodes() {
+        if (sapi == null) return;
+        var ppwsCodes = ObjectCacheUtil.TryGet<ProPickWorkSpace>(sapi, "propickworkspace")!.pageCodes;
+
+        codeToHandbook = ppwsCodes
+            .Concat(Config.CustomTrackedOres)
+            .GroupBy(x => x.Key)
+            .ToDictionary(g => g.Key, g => g.Last().Value);
+    }
 
 	public override bool OnBlockBrokenWith(IWorldAccessor world, Entity byEntity, ItemSlot itemslot, BlockSelection blockSel, float dropQuantityMultiplier = 1) {
         IPlayer byPlayer = (byEntity as EntityPlayer)?.Player!;
@@ -124,6 +138,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
         return 1;
     }
 
+
 	// Modded Density amount-based search. Square with chunkSize radius around current block. Whole mapheight
     private int ProbeBlockDensityMode(IServerPlayer serverPlayer, BlockSelection blockSel) {
 		List<DelayedMessage> delayedMessages = [];
@@ -138,11 +153,11 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
         var pptTracker = sapi.ModLoader.GetModSystem<PptTracker>();
         pptTracker?.UpdatePpt(updatePairs);
 
-        ProPickWorkSpace ppws = ObjectCacheUtil.TryGet<ProPickWorkSpace>(api, "propickworkspace")!;
-
         sapi.ModLoader.GetModSystem<ModSystemOreMap>()?.DidProbe(readings, serverPlayer); // after updateppt, before .ToHumanReadable; latter modifies values, former needs to come to client first. Making a copy is expensive
 
-		var textResults = readings.ToHumanReadable(serverPlayer.LanguageCode, ppws.pageCodes);
+        if (codeToHandbook == null) RecalculateCodes();
+
+        var textResults = readings.ToHumanReadable(serverPlayer.LanguageCode, codeToHandbook);
         serverPlayer.Info(textResults);
 
         if (config.DebugMode) {
@@ -163,7 +178,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 		int closestOre = -1;
 		var cache = new Dictionary<string, string>();
 
-        var blacklistedCodes = BetterErProspect.Config.DensityBlacklist.Distinct().ToHashSet();
+        var blacklistedCodes = Config.DensityBlacklist.Distinct().ToHashSet();
 
 		WalkBlocksSphere(pos, radius, (walkBlock, x, y, z) => {
             if (!IsOre(walkBlock, cache, out var _, out var typeKey)) return;
@@ -203,7 +218,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
         sb.AppendLine(serverPlayer.L("bettererprospecting:area-sample", walkRadius));
 
 		Dictionary<string, (int Distance, int Count)> rockInfo = new();
-        var blacklistedCodes = BetterErProspect.Config.StoneSearchBlackList.Distinct().ToHashSet();
+        var blacklistedCodes = Config.StoneSearchBlackList.Distinct().ToHashSet();
 
 		BlockPos blockPos = blockSel.Position.Copy();
 		var blockEnd = blockPos.AddCopy(-walkRadius, 0, -walkRadius);
@@ -351,5 +366,4 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
         ConfigManager.ReloadTools -= RegenerateToolModes;
 		base.OnUnloaded(coreApi);
 	}
-
 }
