@@ -9,7 +9,7 @@
     "NeoB"
   ],
   "description": "A compilation of configurable ProPick features.",
-  "version": "3.5.2",
+  "version": "3.5.3",
   "Side": "Universal",
   "dependencies": {
     "game": "1.23.0-pre.1"

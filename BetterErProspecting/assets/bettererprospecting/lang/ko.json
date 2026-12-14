@@ -46,7 +46,6 @@
   "NewDensityMode-description": "기본 모드를 새로운 밀도 모드로 대체합니다",
   "NewDensityDmg-setting": "새로운 밀도 도구 피해",
   "NewDensityDmg-description": "새로운 밀도 모드의 도구 피해",
-  "DensityBlackListedOres-setting": "밀도 블랙리스트 광석",
 
   "AddProximityMode-setting": "근접 모드 활성화",
   "AddProximityMode-description": "근접 모드를 활성화합니다. 가장 가까운 광석을 찾습니다. 구체 기반",

@@ -38,11 +38,13 @@
           "Step": 1
         },
         {
-          "Type": "String",
-          "Label": "bettererprospecting:DensityBlackListedOres-setting",
-          "DefaultValueJson": "flint, quartz",
-          "Description": "bettererprospecting:DensityBlackListedOres-description",
-          "Map": "DensityBlackListedOres"
+          "Type": "Array",
+          "Element": {
+            "Type": "String"
+          },
+          "Label": "bettererprospecting:DensityBlackListOres-setting",
+          "Description": "bettererprospecting:DensityBlackListOres-description",
+          "Map": "DensityBlackListOres"
         },
         {
           "Type": "Boolean",
@@ -117,9 +119,14 @@
           "Step": 1
         },
         {
-          "Type": "String",
+          "Type": "Array",
+          "Element": {
+            "Type": "String"
+          },
           "Label": "bettererprospecting:StoneSearchBlackList-setting",
-          "DefaultValueJson": "rock-suevite",
+          "DefaultValueJson": [
+            "rock-suevite"
+          ],
           "Description": "bettererprospecting:StoneSearchBlackList-description",
           "Map": "StoneSearchBlackList"
         },

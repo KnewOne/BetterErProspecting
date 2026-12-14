@@ -235,7 +235,7 @@ public class ProspectingSystem : ModSystem {
 		const int radius = ItemBetterErProspectingPick.densityRadius;
 
 		int mapHeight = api.World.BlockAccessor.GetTerrainMapheightAt(blockPos);
-        var blacklistedCodes = BetterErProspect.Config.DensityBlackListedOres.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToHashSet();
+        var blacklistedCodes = BetterErProspect.Config.DensityBlacklist.Distinct().ToHashSet();
 
 		var ppws = ObjectCacheUtil.TryGet<ProPickWorkSpace>(api, "propickworkspace");
 

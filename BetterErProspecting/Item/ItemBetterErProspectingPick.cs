@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using BetterErProspecting.Config;
@@ -39,7 +40,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
             RegenerateToolModes();
     }
 
-    private readonly OrderedDictionary<string, ModeData> modeDataStorage = new() { };
+    private readonly OrderedDictionary<string, ModeData> modeDataStorage = new();
 
 	public override void OnLoaded(ICoreAPI Api) {
 		sapi = Api as ICoreServerAPI;
@@ -77,7 +78,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 	}
 
 	public override bool OnBlockBrokenWith(IWorldAccessor world, Entity byEntity, ItemSlot itemslot, BlockSelection blockSel, float dropQuantityMultiplier = 1) {
-		IPlayer byPlayer = (byEntity as EntityPlayer)?.Player;
+        IPlayer byPlayer = (byEntity as EntityPlayer)?.Player!;
 		int tm = GetToolMode(itemslot, byPlayer, blockSel);
         int damage = 1;
 
@@ -86,7 +87,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
             if (tm >= 0 && breakIsPropickable(world, blockSel, ref dropQuantityMultiplier)) {
                 string skillItemCode = toolModes[tm].Code.Path;
 
-                if (modeDataStorage.TryGetValue(skillItemCode, out var modeData) && modeData.Execute != null) {
+                if (modeDataStorage.TryGetValue(skillItemCode, out var modeData)) {
                     damage = modeData.Execute(world, serverPlayer, itemslot, blockSel);
                 } else {
                     throw new ArgumentException($"Declared skill item code not handled for propick: {skillItemCode}");
@@ -137,7 +138,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
         var pptTracker = sapi.ModLoader.GetModSystem<PptTracker>();
         pptTracker?.UpdatePpt(updatePairs);
 
-        ProPickWorkSpace ppws = ObjectCacheUtil.TryGet<ProPickWorkSpace>(api, "propickworkspace");
+        ProPickWorkSpace ppws = ObjectCacheUtil.TryGet<ProPickWorkSpace>(api, "propickworkspace")!;
 
         sapi.ModLoader.GetModSystem<ModSystemOreMap>()?.DidProbe(readings, serverPlayer); // after updateppt, before .ToHumanReadable; latter modifies values, former needs to come to client first. Making a copy is expensive
 
@@ -162,7 +163,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 		int closestOre = -1;
 		var cache = new Dictionary<string, string>();
 
-        var blacklistedCodes = BetterErProspect.Config.DensityBlackListedOres.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToHashSet();
+        var blacklistedCodes = BetterErProspect.Config.DensityBlacklist.Distinct().ToHashSet();
 
 		WalkBlocksSphere(pos, radius, (walkBlock, x, y, z) => {
             if (!IsOre(walkBlock, cache, out var _, out var typeKey)) return;
@@ -202,7 +203,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
         sb.AppendLine(serverPlayer.L("bettererprospecting:area-sample", walkRadius));
 
 		Dictionary<string, (int Distance, int Count)> rockInfo = new();
-        var blacklistedCodes = BetterErProspect.Config.StoneSearchBlackList.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToHashSet();
+        var blacklistedCodes = BetterErProspect.Config.StoneSearchBlackList.Distinct().ToHashSet();
 
 		BlockPos blockPos = blockSel.Position.Copy();
 		var blockEnd = blockPos.AddCopy(-walkRadius, 0, -walkRadius);
@@ -264,7 +265,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
             if (distanceSearch) {
                 sb.AppendLine(serverPlayer.L("stone-mode-blocks-away", itemLink, distance));
 			} else {
-                sb.AppendLine($"{itemLink}: {percentScaled:0.##} %");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{itemLink}: {percentScaled:0.##} %");
 			}
 		}
 
@@ -293,7 +294,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 		}
 
 		StringBuilder sb = new StringBuilder();
-		ProPickWorkSpace ppws = ObjectCacheUtil.TryGet<ProPickWorkSpace>(api, "propickworkspace");
+        ProPickWorkSpace ppws = ObjectCacheUtil.TryGet<ProPickWorkSpace>(api, "propickworkspace")!;
 
         sb.Append(serverPlayer.L("bettererprospecting:borehole-sample-taken"));
 
@@ -306,10 +307,10 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 		WalkBlocksCylinder(blockPos, radius, (walkBlock, _, _, _) => {
 			if (config.BoreholeScansOre && IsOre(walkBlock, cache, out string fullKey, out string oreKey)) {
 				var oreHandbook = ppws.depositsByCode.GetValueOrDefault(oreKey, null)?.HandbookPageCode;
-				blockKeys.TryAdd(fullKey, oreHandbook);
+                blockKeys!.TryAdd(fullKey, oreHandbook);
 			} else
 			if (config.BoreholeScansStone && IsRock(walkBlock, cache, out fullKey, out _)) {
-				blockKeys.TryAdd(fullKey, null);
+                blockKeys!.TryAdd(fullKey, null);
 			}
 
 		});
@@ -330,7 +331,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 
 	public override SkillItem[] GetToolModes(ItemSlot slot, IClientPlayer forPlayer, BlockSelection blockSel) {
 		if (api is not ICoreClientAPI capi) {
-			return null;
+            throw new NotImplementedException();
 		}
 
         toolModes.Foreach(skill => {

@@ -1,106 +1,86 @@
 using System;
+using System.IO;
+using System.Linq;
 using BetterErProspecting.Patches;
 using ConfigKit;
 using ConfigLib;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
+using Vintagestory.API.Config;
 using Vintagestory.API.Datastructures;
 using IConfig = ConfigKit.IConfig;
+using ISetting = ConfigKit.ISetting;
 
 namespace BetterErProspecting.Config;
 
 public static class ConfigManager {
     public static event Action ReloadTools;
     private static ICoreAPI Api => BetterErProspect.Api;
+    private static ModConfig Config => ModConfig.Instance;
 
     public static void handle() {
-        if (Api.ModLoader.IsModEnabled("configlib")) {
-            SubscribeToConfigLib();
-        } else if (Api.ModLoader.IsModEnabled("configkit")) {
-            // stands down for configlib
+        if (Api.ModLoader.IsModEnabled("configkit")) {
             SubscribeToConfigKit();
         } else if (Api.ModLoader.IsModEnabled("integratedmodmanager")) {
             // stands down for configlib-patches.json
+            // this will never work so long as configlib/configkit exists. if either is moved to a standalone code-only version, it will work alongside
             Api.Event.RegisterEventBusListener(HandleIMM, filterByEventName: "imm." + BetterErProspect.ModId);
         }
     }
 
     private static void HandleIMM(string eventName, ref EnumHandling handling, IAttribute data) {
-        BetterErProspect.LoadFileConfig();
+        LoadFileConfig();
         PatchManager.handle();
-        ReloadTools?.Invoke();
+        ReloadTools();
     }
 
     private static void SubscribeToConfigKit() {
-        ConfigKitModSystem system = Api.ModLoader.GetModSystem<ConfigKitModSystem>();
+        ConfigKitModSystem system = Api.ModLoader.GetModSystem<ConfigKitModSystem>()!;
+        system.RegisterManagedConfig(BetterErProspect.ModId, Config, ModConfig.ConfigName, onSettingChanged: SettingChanged);
 
-        system.SettingChanged += (domain, _, setting) => {
-            if (domain != BetterErProspect.ModId) return;
-            setting.AssignSettingValue(BetterErProspect.Config);
-
-            if (ModConfig.SettingsForceLoad.Contains(setting.YamlCode)) {
-                ReloadTools?.Invoke();
+        void SettingChanged(string settingYamlCode) {
+            if (ModConfig.SettingsForceLoad.Contains(settingYamlCode)) {
+                ReloadTools();
             }
 
-            if (ModConfig.SettingsPatch.Contains(setting.YamlCode)) {
+            if (ModConfig.SettingsPatch.Contains(settingYamlCode)) {
                 PatchManager.handle();
             }
-        };
-
-        if (Api.Side == EnumAppSide.Server || (Api as ICoreClientAPI)?.IsSinglePlayer == true) return;
-
-        // When a client connects to a MP server, it might have outdated values
-        system.ConfigsLoaded += () => {
-            var config = (ConfigKit.Config)system.GetConfig(BetterErProspect.ModId)!;
-            ApplyConfigChange(config!);
-
-            // When a client modifies settings from his side in MP, we need to reload ~ SettingChanged doesn't seem to capture him
-            // nag maltiez to (?) fix this
-            config!.ConfigSaved -= ApplyConfigChange;
-            config!.ConfigSaved += ApplyConfigChange;
-        };
-
-        void ApplyConfigChange(ConfigKit.Config cfg) {
-            cfg.AssignSettingsValues(BetterErProspect.Config);
-            PatchManager.handle();
-            ReloadTools?.Invoke();
         }
     }
 
-    private static void SubscribeToConfigLib() {
-        ConfigLibModSystem system = Api.ModLoader.GetModSystem<ConfigLibModSystem>();
+    private const int CurrentVersion = 1;
 
-
-        system.SettingChanged += (domain, _, setting) => {
-            if (domain != BetterErProspect.ModId) return;
-            setting.AssignSettingValue(BetterErProspect.Config);
-
-            if (ModConfig.SettingsForceLoad.Contains(setting.YamlCode)) {
-                ReloadTools?.Invoke();
-            }
-
-            if (ModConfig.SettingsPatch.Contains(setting.YamlCode)) {
-                PatchManager.handle();
-            }
-        };
-
-        if (Api.Side == EnumAppSide.Server || (Api as ICoreClientAPI)?.IsSinglePlayer == true) return;
-
-        // When a client connects to a MP server, it might have outdated values
-        system.ConfigsLoaded += () => {
-            var config = (ConfigLib.Config)system.GetConfig(BetterErProspect.ModId)!;
-            ApplyConfigChange(config!);
-
-            // When a client modifies settings from his side in MP, we need to reload ~ SettingChanged doesn't seem to capture him
-            // nag maltiez to (?) fix this
-            config!.ConfigSaved -= ApplyConfigChange;
-            config!.ConfigSaved += ApplyConfigChange;
-        };
-
-        void ApplyConfigChange(ConfigLib.Config cfg) {
-            cfg.AssignSettingsValues(BetterErProspect.Config);
-            PatchManager.handle();
-            ReloadTools?.Invoke();
+    public static void LoadFileConfig() {
+        try {
+            string path = Path.Join(GamePaths.ModConfig, ModConfig.ConfigName);
+            ModConfig.Instance = HandleMigrations(JObject.Parse(File.ReadAllText(path)));
+        } catch (Exception) {
+            ModConfig.Instance = new ModConfig();
+            BetterErProspect.Logger.Notification("Failed to load config from file. Creating a default config");
         }
+
+        ModConfig.Instance.Version = CurrentVersion;
+    }
+
+    private static ModConfig HandleMigrations(JObject json) {
+        int version = json["Version"]?.Value<int>() ?? 0;
+
+
+        switch (version) {
+            case 0:
+                var prevBl = json["DensityBlackListedOres"].Value<string>().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct();
+                json.Add("DensityBlackListOres", new JArray(prevBl));
+
+                prevBl = json["StoneSearchBlackList"].Value<string>().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct();
+                json.Remove("StoneSearchBlackList");
+                json["StoneSearchBlackList"] = new JArray(prevBl);
+
+                break;
+        }
+
+        return json.ToObject<ModConfig>(new JsonSerializer { ObjectCreationHandling = ObjectCreationHandling.Replace })!;
     }
 }

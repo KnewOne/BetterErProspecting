@@ -1,15 +1,14 @@
 ﻿using System;
-using System.Collections.Generic;
+using System.IO;
 using System.Linq;
-using System.Reflection;
 using BetterErProspecting.Config;
 using BetterErProspecting.Item;
 using BetterErProspecting.Patches;
-using ConfigLib;
 using HarmonyLib;
-using Vintagestory.API.Client;
+using Newtonsoft.Json.Linq;
 using Vintagestory.API.Common;
-using Vintagestory.GameContent;
+using Vintagestory.API.Config;
+using Vintagestory.API.Util;
 
 namespace BetterErProspecting;
 
@@ -22,16 +21,14 @@ public class BetterErProspect : ModSystem {
 
     public override void Start(ICoreAPI api) {
 		base.Start(api);
-        ModId = Mod.Info.ModID;
+        ModId = Mod.Info!.ModID;
 
         harmony = new Harmony(ModId);
 		Api = api;
 		Logger = Mod.Logger;
 
-		try {
-            LoadFileConfig();
-            api.StoreModConfig(Config, ModConfig.ConfigName);
-		} catch (Exception) { ModConfig.Instance = new ModConfig(); }
+        ConfigManager.LoadFileConfig();
+        api.StoreModConfig(Config, ModConfig.ConfigName);
 
         ConfigManager.handle();
         PatchManager.handle();
@@ -39,16 +36,8 @@ public class BetterErProspect : ModSystem {
         Logger.Debug("ItemProspectingPick item re-registered to mod's implementation");
 	}
 
-    public static void LoadFileConfig() {
-        ModConfig.Instance = Api.LoadModConfig<ModConfig>(ModConfig.ConfigName);
-        if (ModConfig.Instance != null) return;
-        ModConfig.Instance = new ModConfig();
-        Logger.Notification("Failed to load config from file. Creating a default config");
-    }
 
-
-
-	public override void Dispose() {
+    public override void Dispose() {
         harmony?.UnpatchAll(ModId);
 		ModConfig.Instance = null;
 		harmony = null;
