@@ -4,12 +4,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using BetterErProspecting.Extensions;
-using BetterErProspecting.Item.Data;
+using BetterErProspecting.Prospecting;
 using ProtoBuf;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.CommandAbbr;
-using Vintagestory.API.Config;
 using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
@@ -296,13 +295,7 @@ public class PptTracker : ModSystem {
 	}
 
 	private void FillOreDataFromReadings() {
-		var ppws = ObjectCacheUtil.TryGet<ProPickWorkSpace>(sapi, "propickworkspace");
-		if (ppws?.pageCodes == null) {
-            Mod.Logger.Error("ProPickWorkSpace not available, couldn't perform backfill");
-			return;
-		}
-
-        Mod.Logger.Notification($"Backfilling {ppws.pageCodes.Keys.Count} ore codes: {string.Join(", ", ppws.pageCodes.Keys)}");
+        Mod.Logger.Notification($"Backfilling {ProspectingSystem.CodeToHandbook.Count} ore codes: {string.Join(", ", ProspectingSystem.CodeToHandbook.Keys)}");
 
 		var allReadings = getAllPlayerReadings(sapi);
 

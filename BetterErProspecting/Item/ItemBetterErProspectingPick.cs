@@ -20,7 +20,7 @@ using BetterErProspecting.Extensions;
 
 namespace BetterErProspecting.Item;
 public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
-	ICoreServerAPI sapi;
+    ICoreServerAPI sapi;
 	SkillItem[] toolModes;
 
     private static ILogger log => BetterErProspect.Logger;
@@ -29,7 +29,6 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 	public const int densityRadius = GlobalConstants.ChunkSize;
     public static ModConfig config => ModConfig.Instance;
 
-    private static Dictionary<string, string>? codeToHandbook;
 
     /// <summary>
     ///  Register an outside mod's mode to the propick
@@ -62,7 +61,6 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 
 
         ConfigManager.ReloadTools += RegenerateToolModes;
-        ConfigManager.ReloadTools += RecalculateCodes;
     }
 
     private void RegenerateToolModes() {
@@ -81,15 +79,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 		});
 	}
 
-    private void RecalculateCodes() {
-        if (sapi == null) return;
-        var ppwsCodes = ObjectCacheUtil.TryGet<ProPickWorkSpace>(sapi, "propickworkspace")!.pageCodes;
 
-        codeToHandbook = ppwsCodes
-            .Concat(Config.CustomTrackedOres)
-            .GroupBy(x => x.Key)
-            .ToDictionary(g => g.Key, g => g.Last().Value);
-    }
 
 	public override bool OnBlockBrokenWith(IWorldAccessor world, Entity byEntity, ItemSlot itemslot, BlockSelection blockSel, float dropQuantityMultiplier = 1) {
         IPlayer byPlayer = (byEntity as EntityPlayer)?.Player!;
@@ -155,9 +145,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 
         sapi.ModLoader.GetModSystem<ModSystemOreMap>()?.DidProbe(readings, serverPlayer); // after updateppt, before .ToHumanReadable; latter modifies values, former needs to come to client first. Making a copy is expensive
 
-        if (codeToHandbook == null) RecalculateCodes();
-
-        var textResults = readings.ToHumanReadable(serverPlayer.LanguageCode, codeToHandbook);
+        var textResults = readings.ToHumanReadable(serverPlayer.LanguageCode, ProspectingSystem.CodeToHandbook);
         serverPlayer.Info(textResults);
 
         if (config.DebugMode) {
@@ -309,23 +297,20 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 		}
 
 		StringBuilder sb = new StringBuilder();
-        ProPickWorkSpace ppws = ObjectCacheUtil.TryGet<ProPickWorkSpace>(api, "propickworkspace")!;
-
         sb.Append(serverPlayer.L("bettererprospecting:borehole-sample-taken"));
 
 		// Need to hold unique insertion order. OrderedHashSet where art thou ?
-		var blockKeys = new Vintagestory.API.Datastructures.OrderedDictionary<string, string>();
+        var blockKeys = new OrderedDictionary<string, string?>();
 		var cache = new Dictionary<string, string>();
 
 		BlockPos blockPos = blockSel.Position.Copy();
 
 		WalkBlocksCylinder(blockPos, radius, (walkBlock, _, _, _) => {
 			if (config.BoreholeScansOre && IsOre(walkBlock, cache, out string fullKey, out string oreKey)) {
-				var oreHandbook = ppws.depositsByCode.GetValueOrDefault(oreKey, null)?.HandbookPageCode;
-                blockKeys!.TryAdd(fullKey, oreHandbook);
+                blockKeys.TryAdd(fullKey, ProspectingSystem.CodeToHandbook.GetValueOrDefault(oreKey, null));
 			} else
 			if (config.BoreholeScansStone && IsRock(walkBlock, cache, out fullKey, out _)) {
-                blockKeys!.TryAdd(fullKey, null);
+                blockKeys.TryAdd(fullKey, null);
 			}
 
 		});
@@ -358,7 +343,9 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 
 		return toolModes;
 	}
-	public override int GetToolMode(ItemSlot slot, IPlayer byPlayer, BlockSelection blockSel) {
+
+    // ReSharper disable once NullnessAnnotationConflictWithJetBrainsAnnotations
+    public override int GetToolMode(ItemSlot slot, IPlayer byPlayer, BlockSelection blockSel) {
         return Math.Min(toolModes.Length - 1, slot.Itemstack!.Attributes.GetInt("toolMode"));
 	}
 	public override void OnUnloaded(ICoreAPI coreApi) {

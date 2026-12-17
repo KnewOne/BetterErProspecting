@@ -1,18 +1,14 @@
 using System;
 using System.IO;
 using System.Linq;
-using BetterErProspecting.Item;
 using BetterErProspecting.Patches;
+using BetterErProspecting.Prospecting;
 using ConfigKit;
-using ConfigLib;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
 using Vintagestory.API.Datastructures;
-using IConfig = ConfigKit.IConfig;
-using ISetting = ConfigKit.ISetting;
 
 namespace BetterErProspecting.Config;
 
@@ -35,21 +31,25 @@ public static class ConfigManager {
         LoadFileConfig();
         PatchManager.handle();
         ReloadTools();
+        if (Api.Side == EnumAppSide.Server) ProspectingSystem.RecalculateCodes();
     }
 
     private static void SubscribeToConfigKit() {
         ConfigKitModSystem system = Api.ModLoader.GetModSystem<ConfigKitModSystem>()!;
-        system.RegisterManagedConfig(BetterErProspect.ModId, Config, ModConfig.ConfigName, onSettingChanged: SettingChanged);
+        system.RegisterManagedConfig(BetterErProspect.ModId, Config, ModConfig.ConfigName,
+            onSettingChanged: settingYamlCode => {
+                if (ModConfig.SettingsForceLoad.Contains(settingYamlCode)) {
+                    ReloadTools();
+                }
 
-        void SettingChanged(string settingYamlCode) {
-            if (ModConfig.SettingsForceLoad.Contains(settingYamlCode) || settingYamlCode == nameof(ModConfig.CustomTrackedOres)) {
-                ReloadTools();
-            }
+                if (settingYamlCode == nameof(ModConfig.CustomTrackedOres)) {
+                    ProspectingSystem.RecalculateCodes();
+                }
 
-            if (ModConfig.SettingsPatch.Contains(settingYamlCode)) {
-                PatchManager.handle();
-            }
-        }
+                if (ModConfig.SettingsPatch.Contains(settingYamlCode)) {
+                    PatchManager.handle();
+                }
+            });
     }
 
     private const int CurrentVersion = 1;

@@ -28,21 +28,35 @@ using Vintagestory.ServerMods;
 
 public class ProspectingSystem : ModSystem {
 	private static ILogger logger => BetterErProspect.Logger;
-    private static ModConfig config => BetterErProspect.Config;
-	private ICoreServerAPI sapi;
+    private static ModConfig Config => BetterErProspect.Config;
+
     private PptTracker pptTracker;
+    private static ICoreServerAPI _sapi;
+
+    public static Dictionary<string, string> CodeToHandbook {
+        get {
+            if (field == null) RecalculateCodes();
+            return field!;
+        }
+        private set;
+    }
+
+    // need boric to get 1.23 running. or tell him to finally remap these to be an oily ore in these three
+    // private static readonly Dictionary<string, string> modSupportCodeToHandbook = new() {
+    //     ["oilysandstone"] = "boricalchemy:oilysandstone",
+    //     ["oilylimestone"] = "boricalchemy:oilylimestone",
+    //     ["oilyshale"] = "boricalchemy:oilyshale"
+    // };
 
     CancellationTokenSource _cts = new();
 
-	public override void StartPre(ICoreAPI api) {
-		base.StartPre(api);
-		sapi = api as ICoreServerAPI;
-	}
+    public override bool ShouldLoad(EnumAppSide forSide) => forSide == EnumAppSide.Server;
 
 	public override void StartServerSide(ICoreServerAPI api) {
 		base.StartServerSide(api);
-		sapi = api;
-        pptTracker = api.ModLoader.GetModSystem<PptTracker>();
+        _sapi = api;
+        pptTracker = api.ModLoader.GetModSystem<PptTracker>()!;
+
 		api.ChatCommands.GetOrCreate("btrpr")
 			.RequiresPrivilege(Privilege.controlserver)
             .BeginSub("reprospectcancell")
@@ -56,6 +70,128 @@ public class ProspectingSystem : ModSystem {
             .HandleWith(Reprospect)
 			.EndSub();
 	}
+
+    public static void RecalculateCodes() {
+        if (_sapi == null) return; // singleplayer bullshit
+        var ppwsCodes = ObjectCacheUtil.TryGet<ProPickWorkSpace>(_sapi, "propickworkspace")!.pageCodes;
+
+        CodeToHandbook = ppwsCodes
+            .Concat(Config.CustomTrackedOres)
+            // .Concat(modSupportCodeToHandbook)
+            .GroupBy(x => x.Key)
+            .ToDictionary(g => g.Key, g => g.Last().Value);
+    }
+
+
+    public static Dictionary<string, int> GenerateBlockData(ICoreServerAPI api, BlockPos blockPos, List<DelayedMessage> debugMessages = null) {
+        debugMessages ??= [];
+        const int radius = ItemBetterErProspectingPick.densityRadius;
+
+        int mapHeight = api.World.BlockAccessor.GetTerrainMapheightAt(blockPos);
+        var blacklistedCodes = BetterErProspect.Config.DensityBlacklist.Distinct().ToHashSet();
+
+        Dictionary<string, int> codeToFoundCount = new();
+        var nopageVariant = new HashSet<string>();
+
+        var blockCache = new Dictionary<string, string>();
+
+        api.World.BlockAccessor.WalkBlocks(new BlockPos(blockPos.X - radius, mapHeight, blockPos.Z - radius), new BlockPos(blockPos.X + radius, 0, blockPos.Z + radius),
+            (walkBlock, x, y, z) => {
+                if (walkBlock.Variant == null)
+                    return;
+
+                bool isOre = ItemBetterErProspectingPick.IsOre(walkBlock, blockCache, out _, out var typeKey);
+                bool isRock = !isOre && ItemBetterErProspectingPick.IsRock(walkBlock, blockCache, out _, out typeKey);
+
+                if (!isOre && !isRock) return;
+                if (blacklistedCodes.Contains(typeKey))
+                    return;
+
+                if (CodeToHandbook.Keys.Contains(typeKey)) {
+                    codeToFoundCount[typeKey] = codeToFoundCount.GetValueOrDefault(typeKey, 0) + 1;
+                } else if (isOre) {
+                    nopageVariant.Add(typeKey);
+                }
+            });
+
+        if (nopageVariant.Count > 0) {
+            debugMessages.Add(new DelayedMessage("debug-bad-ppws-key", string.Join(", ", nopageVariant)));
+            debugMessages.Add(new DelayedMessage("debug-bad-ppws-key-expected", string.Join(", ", CodeToHandbook.Keys)));
+        }
+
+        return codeToFoundCount;
+    }
+
+    /// Note: The readings aren't updated, that must be done manually from the update pairs.
+    /// <returns>Bool stating if readings have been generated successfully</returns>
+    public static bool generateReadigs(ICoreServerAPI sapi, BlockPos blockPos, Dictionary<string, int> codeToFoundOre, out PropickReading readings,
+        out List<(string oreCode, double ppt)> updatePairs, List<DelayedMessage> delayedMessages = null) {
+        delayedMessages ??= [];
+
+        var world = sapi.World;
+        var deposits = sapi.ModLoader.GetModSystem<GenDeposits>()?.Deposits;
+        ProPickWorkSpace ppws = ObjectCacheUtil.TryGet<ProPickWorkSpace>(world.Api, "propickworkspace");
+        if (deposits == null) {
+            readings = null;
+            updatePairs = [];
+            return false;
+        }
+
+        const int radius = ItemBetterErProspectingPick.densityRadius;
+
+        int mapHeight = world.BlockAccessor.GetTerrainMapheightAt(blockPos);
+        const int zoneDiameter = 2 * radius;
+        int zoneBlocks = zoneDiameter * zoneDiameter * mapHeight;
+
+        readings = new PropickReading {
+            Position = blockPos.ToVec3d()
+        };
+
+        updatePairs = new List<(string oreCode, double ppt)>();
+
+        foreach (var (oreCode, empiricalAmount) in codeToFoundOre) {
+            var reading = new OreReading {
+                PartsPerThousand = (double)empiricalAmount / zoneBlocks * 1000
+            };
+
+            // This is basically vanilla logic
+            IBlockAccessor blockAccess = world.BlockAccessor;
+            int regsize = blockAccess.RegionSize;
+            IMapRegion reg = world.BlockAccessor.GetMapRegion(blockPos.X / regsize, blockPos.Z / regsize);
+
+            if (reg.OreMaps.TryGetValue(oreCode, out IntDataMap2D? map)) {
+                int lx = blockPos.X % regsize;
+                int lz = blockPos.Z % regsize;
+                int noiseSize = map.InnerSize;
+                float posXInRegionOre = (float)lx / regsize * noiseSize;
+                float posZInRegionOre = (float)lz / regsize * noiseSize;
+                int oreDist = map.GetUnpaddedColorLerped(posXInRegionOre, posZInRegionOre);
+                int[] blockColumn = ppws!.GetRockColumn(blockPos.X, blockPos.Z);
+                ppws.depositsByCode[oreCode].GeneratorInst.GetPropickReading(blockPos, oreDist, blockColumn, out _, out double baseGameFactor);
+
+                // We will be overwriting this with the patch, but if mod is removed we keep it
+                reading.TotalFactor = baseGameFactor;
+            } else {
+                logger.Warning($"Oremap for orecode withOreMap: true, {oreCode} not found. Value changed in an existing world ? Generating with base 0.13 factor");
+                // Oremap doesn't exist. Leave at ultralow to allow ppt visibility
+                reading.TotalFactor = 0.13;
+            }
+
+            readings.OreReadings[oreCode] = reading;
+            updatePairs.Add((oreCode, reading.PartsPerThousand));
+        }
+
+        addMiscReadings(sapi, readings, blockPos, delayedMessages);
+
+        if (PptTracker.ShouldReprospectNotify == 1) {
+            delayedMessages.Add(new DelayedMessage("[BetterEr Prospecting] World requires a reprospect. Please ask a person with server control permissions to run '/btrpr reprospect' with a '/btrpr oreData` afterwards.",
+                GlobalConstants.GeneralChatGroup));
+        }
+
+        return true;
+    }
+
+    #region Reprospect
 
     private TextCommandResult CancelReprospect(TextCommandCallingArgs args) {
         var oldCts = Interlocked.Exchange(ref _cts, new CancellationTokenSource());
@@ -78,23 +214,7 @@ public class ProspectingSystem : ModSystem {
 
         return TextCommandResult.Success("[BetterEr Prospecting] Began reprospecting");
 	}
-	private readonly ConcurrentDictionary<(int, int), Task> chunkLoadTasks = new();
 
-	private Task EnsureChunkLoaded(int cx, int cz) {
-		return chunkLoadTasks.GetOrAdd((cx, cz), _ => {
-			var tcs = new TaskCompletionSource();
-			var chunk = sapi.WorldManager.GetMapChunk(cx, cz);
-			if (chunk != null) {
-				tcs.SetResult();
-				return tcs.Task;
-			}
-
-			var opts = new ChunkLoadOptions();
-			opts.OnLoaded += () => tcs.TrySetResult();
-			sapi.WorldManager.LoadChunkColumnPriority(cx, cz, opts);
-			return tcs.Task;
-		});
-	}
 
     private bool isReprospecting;
     private readonly Lock notifyLock = new();
@@ -108,7 +228,7 @@ public class ProspectingSystem : ModSystem {
         try {
             logger.Notification("Reprospecting started by {0} on {1}", caller == null ? "console" : caller.PlayerName, targetPlayer == null ? "all" : $"{targetPlayer} player");
 
-			var oml = sapi.ModLoader.GetModSystem<WorldMapManager>().MapLayers.FirstOrDefault(ml => ml is OreMapLayer) as OreMapLayer;
+            var oml = _sapi.ModLoader.GetModSystem<WorldMapManager>().MapLayers.FirstOrDefault(ml => ml is OreMapLayer) as OreMapLayer;
 
 			if (oml == null) {
 				return;
@@ -119,7 +239,7 @@ public class ProspectingSystem : ModSystem {
 			isReprospecting = true;
 			chunkLoadTasks.Clear(); // Reruns
 
-            int allPlayerReadingsCount = PptTracker.getAllPlayerReadings(sapi).Count;
+            int allPlayerReadingsCount = PptTracker.getAllPlayerReadings(_sapi).Count;
 
             void NotifyCallerProgressIfNeeded() {
                 int current = Volatile.Read(ref processed);
@@ -180,13 +300,13 @@ public class ProspectingSystem : ModSystem {
                         int i = Interlocked.Increment(ref index) - 1;
                         var result = reading;
                         var readingBlock = reading.Position.AsBlockPos;
-                        var readingChunk = sapi.WorldManager.GetChunk(readingBlock);
+                        var readingChunk = _sapi.WorldManager.GetChunk(readingBlock);
 
                         if (readingChunk != null) {
                             generateReadigs(
-                                sapi,
+                                _sapi,
                                 readingBlock,
-                                GenerateBlockData(sapi, readingBlock),
+                                GenerateBlockData(_sapi, readingBlock),
                                 out PropickReading newReading,
                                 out List<(string oreCode, double ppt)> updatePairs
                             );
@@ -208,7 +328,7 @@ public class ProspectingSystem : ModSystem {
             pptTracker?.UpdatePpt(localLists.ToList());
 
 			// Step 5: Serialize per player in parallel
-			var savegame = sapi.WorldManager.SaveGame;
+            var savegame = _sapi.WorldManager.SaveGame;
 			var serializeTasks = oml.PropickReadingsByPlayer.Select(val => Task.Run(() => {
 				using var ms = new FastMemoryStream();
 				savegame.StoreData("oreMapMarkers-" + val.Key, SerializerUtil.Serialize(val.Value, ms));
@@ -217,10 +337,10 @@ public class ProspectingSystem : ModSystem {
 			await Task.WhenAll(serializeTasks);
 
 			// Step 6: Clear offline players
-			var onlineUids = sapi.World.AllOnlinePlayers.Select(p => p.PlayerUID).ToHashSet();
+            var onlineUids = _sapi.World.AllOnlinePlayers.Select(p => p.PlayerUID).ToHashSet();
             oml.PropickReadingsByPlayer.RemoveAllByKey(onlineUids.Contains);
             PptTracker.ShouldReprospectNotify = 0;
-            sapi.WorldManager.SaveGame.StoreData(PptTracker.ShouldReprospectNotifyKey, SerializerUtil.SerializedOne);
+            _sapi.WorldManager.SaveGame.StoreData(PptTracker.ShouldReprospectNotifyKey, SerializerUtil.SerializedOne);
 
 			logger.Notification("[BetterEr Prospecting] Reprospecting finished");
 		} catch (Exception ex) {
@@ -231,118 +351,25 @@ public class ProspectingSystem : ModSystem {
 		}
 	}
 
+    private readonly ConcurrentDictionary<(int, int), Task> chunkLoadTasks = new();
 
-    public static Dictionary<string, int> GenerateBlockData(ICoreServerAPI api, BlockPos blockPos, List<DelayedMessage> debugMessages = null) {
-        debugMessages ??= [];
-		const int radius = ItemBetterErProspectingPick.densityRadius;
-
-		int mapHeight = api.World.BlockAccessor.GetTerrainMapheightAt(blockPos);
-        var blacklistedCodes = BetterErProspect.Config.DensityBlacklist.Distinct().ToHashSet();
-
-		var ppws = ObjectCacheUtil.TryGet<ProPickWorkSpace>(api, "propickworkspace");
-
-		Dictionary<string, int> codeToFoundCount = new();
-		var nopageVariant = new HashSet<string>();
-		var depositKeys = new HashSet<string>(ppws.depositsByCode.Keys);
-
-		var blockCache = new Dictionary<string, string>();
-
-		api.World.BlockAccessor.WalkBlocks(new BlockPos(blockPos.X - radius, mapHeight, blockPos.Z - radius), new BlockPos(blockPos.X + radius, 0, blockPos.Z + radius),
-			(walkBlock, x, y, z) => {
-				if (walkBlock.Variant == null)
-					return;
-
-                bool isOre = ItemBetterErProspectingPick.IsOre(walkBlock, blockCache, out _, out var typeKey);
-                bool isRock = !isOre && ItemBetterErProspectingPick.IsRock(walkBlock, blockCache, out _, out typeKey);
-
-				if (!isOre && !isRock) return;
-                if (blacklistedCodes.Contains(typeKey))
-					return;
-
-                if (depositKeys.Contains(typeKey) || config.CustomTrackedOres.ContainsKey(typeKey)) {
-                    codeToFoundCount[typeKey] = codeToFoundCount.GetValueOrDefault(typeKey, 0) + 1;
-				} else if (isOre) {
-                    nopageVariant.Add(typeKey);
-				}
-			});
-
-        if (nopageVariant.Count > 0) {
-            debugMessages.Add(new DelayedMessage("debug-bad-ppws-key", string.Join(", ", nopageVariant)));
-            debugMessages.Add(new DelayedMessage("debug-bad-ppws-key-expected", string.Join(", ", ppws.depositsByCode.Keys)));
-        }
-
-		return codeToFoundCount;
-	}
-
-    /// Note: The readings aren't updated, that must be done manually from the update pairs.
-    /// <returns>Bool stating if readings have been generated successfully</returns>
-    public static bool generateReadigs(ICoreServerAPI sapi, BlockPos blockPos, Dictionary<string, int> codeToFoundOre, out PropickReading readings,
-        out List<(string oreCode, double ppt)> updatePairs, List<DelayedMessage> delayedMessages = null) {
-		delayedMessages ??= [];
-
-		var world = sapi.World;
-		var deposits = sapi.ModLoader.GetModSystem<GenDeposits>()?.Deposits;
-		ProPickWorkSpace ppws = ObjectCacheUtil.TryGet<ProPickWorkSpace>(world.Api, "propickworkspace");
-		if (deposits == null) {
-			readings = null;
-            updatePairs = [];
-			return false;
-		}
-
-		const int radius = ItemBetterErProspectingPick.densityRadius;
-
-		int mapHeight = world.BlockAccessor.GetTerrainMapheightAt(blockPos);
-		const int zoneDiameter = 2 * radius;
-		int zoneBlocks = zoneDiameter * zoneDiameter * mapHeight;
-
-		readings = new PropickReading
-		{
-			Position = blockPos.ToVec3d()
-		};
-
-        updatePairs = new List<(string oreCode, double ppt)>();
-
-		foreach (var (oreCode, empiricalAmount) in codeToFoundOre) {
-			var reading = new OreReading
-			{
-				PartsPerThousand = (double)empiricalAmount / zoneBlocks * 1000
-			};
-
-            // This is basically vanilla logic
-            IBlockAccessor blockAccess = world.BlockAccessor;
-            int regsize = blockAccess.RegionSize;
-            IMapRegion reg = world.BlockAccessor.GetMapRegion(blockPos.X / regsize, blockPos.Z / regsize);
-
-            if (reg.OreMaps.TryGetValue(oreCode, out IntDataMap2D? map)) {
-                int lx = blockPos.X % regsize;
-                int lz = blockPos.Z % regsize;
-                int noiseSize = map.InnerSize;
-                float posXInRegionOre = (float)lx / regsize * noiseSize;
-                float posZInRegionOre = (float)lz / regsize * noiseSize;
-                int oreDist = map.GetUnpaddedColorLerped(posXInRegionOre, posZInRegionOre);
-                int[] blockColumn = ppws!.GetRockColumn(blockPos.X, blockPos.Z);
-                ppws.depositsByCode[oreCode].GeneratorInst.GetPropickReading(blockPos, oreDist, blockColumn, out _, out double baseGameFactor);
-
-                // We will be overwriting this with the patch, but if mod is removed we keep it
-                reading.TotalFactor = baseGameFactor;
-            } else {
-                logger.Warning($"Oremap for orecode withOreMap: true, {oreCode} not found. Value changed in an existing world ? Generating with base 0.13 factor");
-                // Oremap doesn't exist. Leave at ultralow to allow ppt visibility
-                reading.TotalFactor = 0.13;
+    private Task EnsureChunkLoaded(int cx, int cz) {
+        return chunkLoadTasks.GetOrAdd((cx, cz), _ => {
+            var tcs = new TaskCompletionSource();
+            var chunk = _sapi.WorldManager.GetMapChunk(cx, cz);
+            if (chunk != null) {
+                tcs.SetResult();
+                return tcs.Task;
             }
 
-			readings.OreReadings[oreCode] = reading;
-            updatePairs.Add((oreCode, reading.PartsPerThousand));
-		}
+            var opts = new ChunkLoadOptions();
+            opts.OnLoaded += () => tcs.TrySetResult();
+            _sapi.WorldManager.LoadChunkColumnPriority(cx, cz, opts);
+            return tcs.Task;
+        });
+    }
 
-		addMiscReadings(sapi, readings, blockPos, delayedMessages);
-
-        if (PptTracker.ShouldReprospectNotify == 1) {
-            delayedMessages.Add(new DelayedMessage("[BetterEr Prospecting] World requires a reprospect. Please ask a person with server control permissions to run '/btrpr reprospect' with a '/btrpr oreData` afterwards.",
-                GlobalConstants.GeneralChatGroup));
-        }
-		return true;
-	}
+    #endregion
 
 	#region Compat
 
@@ -379,7 +406,7 @@ public class ProspectingSystem : ModSystem {
 	#endregion
 
 	public override void Dispose() {
-		sapi = null;
+        _sapi = null;
 		base.Dispose();
 	}
 }

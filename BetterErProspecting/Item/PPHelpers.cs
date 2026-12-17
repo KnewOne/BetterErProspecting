@@ -70,11 +70,11 @@ public partial class ItemBetterErProspectingPick {
 		}
 	}
 
-	public static string getHandbookLinkOrName(IWorldAccessor world, IServerPlayer serverPlayer, string key, string itemName = null, string handbookUrl = null) {
+    public static string getHandbookLinkOrName(IWorldAccessor world, IServerPlayer serverPlayer, string key, string? itemName = null, string? handbookUrl = null) {
 		return getHandbookLinkOrName(world, serverPlayer.LanguageCode, key, itemName, handbookUrl);
 	}
 
-    public static string getHandbookLinkOrName(IWorldAccessor world, string languageCode, string key, string? itemName = null, string handbookUrl = null) {
+    public static string getHandbookLinkOrName(IWorldAccessor world, string languageCode, string key, string? itemName = null, string? handbookUrl = null) {
 		itemName ??= Lang.GetL(languageCode, key);
 		if (handbookUrl != null) return $"<a href=\"handbook://{handbookUrl}\">{itemName}</a>";
 
@@ -86,6 +86,11 @@ public partial class ItemBetterErProspectingPick {
 
 		return handbookUrl != null ? $"<a href=\"handbook://{handbookUrl}\">{itemName}</a>" : itemName;
 	}
+
+    public static bool IsOre(Block block, Dictionary<string, string> cache, out string fullKey) {
+        return IsOre(block, cache, out fullKey, out _);
+    }
+
 	public static bool IsOre(Block block, Dictionary<string, string> cache, out string fullKey, out string typeKey) {
 		fullKey = null;
 		typeKey = null;
@@ -93,25 +98,22 @@ public partial class ItemBetterErProspectingPick {
 		if (block.BlockMaterial != EnumBlockMaterial.Ore || block.Variant == null)
 			return false;
 
-        string oreKey = block.Variant["type"]; // npe safe
+        string oreCode = block.Variant["type"]; // npe safe
 
         // TODO: Remove boric crutch when mod author fixes variants for oil
-        if (oreKey == null && !handledBoric(block, ref oreKey!)) {
+        if (oreCode == null && !handledBoric(block, ref oreCode!)) {
             return false;
         }
 
-        if (!cache.TryGetValue(oreKey, out typeKey!)) {
-			typeKey = ConvertChildRocks(oreKey);
-			cache[oreKey] = typeKey;
+        if (!cache.TryGetValue(oreCode, out typeKey!)) {
+            typeKey = ConvertChildRocks(oreCode);
+            cache[oreCode] = typeKey;
 		}
 
 		fullKey = "ore-" + typeKey;
 		return true;
 	}
 
-	public static bool IsOre(Block block, Dictionary<string, string> cache, out string fullKey) {
-		return IsOre(block, cache, out fullKey, out _);
-	}
 	public static bool IsRock(Block block, Dictionary<string, string> cache, out string fullkey, out string rockKey) {
 		fullkey = null;
 		rockKey = null;
@@ -141,9 +143,9 @@ public partial class ItemBetterErProspectingPick {
 		return true;
 	}
 
-    private static bool handledBoric(Block block, ref string oreKey) {
+    private static bool handledBoric(Block block, ref string oreCode) {
         if (block.Code.Domain == "boricalchemy" && block.Code.Path.StartsWith("oily")) {
-            oreKey = block.Code.Path;
+            oreCode = block.Code.Path;
             return true;
         }
 

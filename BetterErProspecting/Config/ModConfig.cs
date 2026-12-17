@@ -29,6 +29,7 @@ public class ModConfig {
     public List<string> DensityBlacklist = [];
 
     [Category("Density")] [Display(Name = "CustomTrackedOres-setting")] [Description("CustomTrackedOres-description")]
+    // This is intentionally tracking only ores by forcing users to use the oreCode - worldgen folder, see ItemBetterErProspectingPick::IsOre
     public Dictionary<string, string> CustomTrackedOres = new();
 
     // Proximity

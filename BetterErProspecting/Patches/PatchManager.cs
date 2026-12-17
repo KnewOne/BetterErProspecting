@@ -37,10 +37,8 @@ public static class PatchManager {
 
         var info = Harmony.GetPatchInfo(original);
         if (info?.Prefixes != null) {
-            foreach (var patch in info.Prefixes.ToList()) {
-                if (patch.owner == "prospecttogether") {
-                    harmony.Unpatch(original, patch.PatchMethod);
-                }
+            foreach (var patch in info.Prefixes.ToList().Where(patch => patch.owner == "prospecttogether")) {
+                harmony.Unpatch(original, patch.PatchMethod);
             }
         }
 

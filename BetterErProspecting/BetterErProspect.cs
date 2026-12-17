@@ -1,14 +1,8 @@
-﻿using System;
-using System.IO;
-using System.Linq;
-using BetterErProspecting.Config;
+﻿using BetterErProspecting.Config;
 using BetterErProspecting.Item;
 using BetterErProspecting.Patches;
 using HarmonyLib;
-using Newtonsoft.Json.Linq;
 using Vintagestory.API.Common;
-using Vintagestory.API.Config;
-using Vintagestory.API.Util;
 
 namespace BetterErProspecting;
 

@@ -1,10 +1,8 @@
 using System.Collections.Generic;
-using System.Reflection;
 using System.Reflection.Emit;
 using BetterErProspecting.Tracking;
 using HarmonyLib;
 using Vintagestory.API.Client;
-using Vintagestory.API.Util;
 using Vintagestory.GameContent;
 
 namespace BetterErProspecting.Patches.Density;

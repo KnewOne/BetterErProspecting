@@ -14,8 +14,7 @@ using Constants = BetterErProspecting.Config.Constants;
 
 namespace BetterErProspecting.Patches.Compat.ProspectTogether;
 
-// Changes scaling
-// Prefix because cba
+// Changes TotalFactor * 5.5 to be * linear factor. everything else the same
 [HarmonyPatch(typeof(OreMapLayer), nameof(OreMapLayer.OnDataFromServer))]
 [HarmonyPatchCategory(nameof(PatchManager.PatchCategory.ProspectTogetherCompat))]
 public class OreMapLayerPatch {
@@ -25,17 +24,14 @@ public class OreMapLayerPatch {
         ICoreClientAPI capi = (ICoreClientAPI)typeof(OreMapLayer).GetField("capi", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(__instance);
 
         // Obtain pageCodes
-        var pageCodes = capi.ModLoader.GetModSystem<ModSystemOreMap>().prospectingMetaData.PageCodes;
+        var pageCodes = capi!.ModLoader.GetModSystem<ModSystemOreMap>()!.prospectingMetaData.PageCodes;
 
         if (pageCodes is null) {
             capi.World.Logger.Error("pageCodes is null");
             return;
         }
 
-        ProspectTogetherModSystem mod = capi.ModLoader.GetModSystem<ProspectTogetherModSystem>();
-        if (mod is null) {
-            return;
-        }
+        ProspectTogetherModSystem mod = capi.ModLoader.GetModSystem<ProspectTogetherModSystem>()!;
 
         var results = SerializerUtil.Deserialize<List<PropickReading>>(data);
 
