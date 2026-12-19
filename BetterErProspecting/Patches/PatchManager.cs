@@ -12,11 +12,6 @@ public static class PatchManager {
     private static string modId => BetterErProspect.ModId;
 
     public static void handle() {
-        PatchUnpatch();
-    }
-
-
-    private static void PatchUnpatch() {
         harmony.UnpatchAll(modId);
         harmony.PatchAllUncategorized();
         handleProspectTogether();

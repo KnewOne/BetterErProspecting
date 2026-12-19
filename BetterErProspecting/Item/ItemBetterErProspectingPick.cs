@@ -307,7 +307,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 
 		WalkBlocksCylinder(blockPos, radius, (walkBlock, _, _, _) => {
 			if (config.BoreholeScansOre && IsOre(walkBlock, cache, out string fullKey, out string oreKey)) {
-                blockKeys.TryAdd(fullKey, ProspectingSystem.CodeToHandbook.GetValueOrDefault(oreKey, null));
+                blockKeys.TryAdd(fullKey, ProspectingSystem.CodeToHandbook!.GetValueOrDefault(oreKey, null));
 			} else
 			if (config.BoreholeScansStone && IsRock(walkBlock, cache, out fullKey, out _)) {
                 blockKeys.TryAdd(fullKey, null);

@@ -8,9 +8,6 @@ public class ModConfig {
     public static string ConfigName = "BetterErProspecting.json";
     public static ModConfig Instance { get; set; } = new();
 
-    public static string[] SettingsForceLoad = [nameof(EnableDensityMode), nameof(NewDensityMode), nameof(AddBoreHoleMode), nameof(AddStoneMode), nameof(AddProximityMode)];
-    public static string[] SettingsPatch = [nameof(NewDensityMode), nameof(StoneSearchCreatesReadings)];
-
     // Density
 
     [Category("Density")] [Display(Name = "EnableDensityMode-setting")] [Description("EnableDensityMode-description")]

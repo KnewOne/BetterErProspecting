@@ -233,7 +233,7 @@ public class PptTracker : ModSystem {
             updatePacket.codeToData[pair.oreCode] = data;
         }
 
-        serverChannel?.BroadcastPacket(updatePacket);
+        serverChannel.BroadcastPacket(updatePacket);
 	}
 
 	public void AdjustFactor(PropickReading readings) {

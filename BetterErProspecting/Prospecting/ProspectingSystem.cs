@@ -41,13 +41,6 @@ public class ProspectingSystem : ModSystem {
         private set;
     }
 
-    // need boric to get 1.23 running. or tell him to finally remap these to be an oily ore in these three
-    // private static readonly Dictionary<string, string> modSupportCodeToHandbook = new() {
-    //     ["oilysandstone"] = "boricalchemy:oilysandstone",
-    //     ["oilylimestone"] = "boricalchemy:oilylimestone",
-    //     ["oilyshale"] = "boricalchemy:oilyshale"
-    // };
-
     CancellationTokenSource _cts = new();
 
     public override bool ShouldLoad(EnumAppSide forSide) => forSide == EnumAppSide.Server;

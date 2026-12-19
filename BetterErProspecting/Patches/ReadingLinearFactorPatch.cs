@@ -18,7 +18,6 @@ public class ReadingLinearFactorPatch {
 			return instructions;
 		}
 
-		// Replace 7.5 with 5.0 to make it linear (0-1 range * 5.0 = 0-5 index range for 6 elements)
 		matcher.SetOperandAndAdvance(Constants.LinearFactorValue);
 
 		return matcher.InstructionEnumeration();

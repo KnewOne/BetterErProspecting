@@ -21,35 +21,26 @@ public static class ConfigManager {
         if (Api.ModLoader.IsModEnabled("configkit")) {
             SubscribeToConfigKit();
         } else if (Api.ModLoader.IsModEnabled("integratedmodmanager")) {
-            // stands down for configlib-patches.json
-            // this will never work so long as configlib/configkit exists. if either is moved to a standalone code-only version, it will work alongside
             Api.Event.RegisterEventBusListener(HandleIMM, filterByEventName: "imm." + BetterErProspect.ModId);
         }
     }
 
     private static void HandleIMM(string eventName, ref EnumHandling handling, IAttribute data) {
         LoadFileConfig();
-        PatchManager.handle();
-        ReloadTools();
-        if (Api.Side == EnumAppSide.Server) ProspectingSystem.RecalculateCodes();
+        doBusywork();
     }
 
     private static void SubscribeToConfigKit() {
         ConfigKitModSystem system = Api.ModLoader.GetModSystem<ConfigKitModSystem>()!;
-        system.RegisterManagedConfig(BetterErProspect.ModId, Config, ModConfig.ConfigName,
-            onSettingChanged: settingYamlCode => {
-                if (ModConfig.SettingsForceLoad.Contains(settingYamlCode)) {
-                    ReloadTools();
-                }
+        system.RegisterManagedConfig(BetterErProspect.ModId, Config, ModConfig.ConfigName, onConfigSaved: doBusywork);
+    }
 
-                if (settingYamlCode == nameof(ModConfig.CustomTrackedOres)) {
-                    ProspectingSystem.RecalculateCodes();
-                }
-
-                if (ModConfig.SettingsPatch.Contains(settingYamlCode)) {
-                    PatchManager.handle();
-                }
-            });
+    private static void doBusywork() {
+        // Configkit has option to track updates per config entry, but it gets updated on keystroke, so it's easier to do stuff per config save
+        // IMM sends only notification of config update, so we'd need to reload fully either way
+        PatchManager.handle();
+        ProspectingSystem.RecalculateCodes();
+        ReloadTools();
     }
 
     private const int CurrentVersion = 1;
@@ -59,11 +50,10 @@ public static class ConfigManager {
             string path = Path.Join(GamePaths.ModConfig, ModConfig.ConfigName);
             ModConfig.Instance = HandleMigrations(JObject.Parse(File.ReadAllText(path)));
         } catch (Exception) {
-            ModConfig.Instance = new ModConfig();
+            ModConfig.Instance = new ModConfig { Version = CurrentVersion };
             BetterErProspect.Logger.Notification("Failed to load config from file. Creating a default config");
         }
 
-        ModConfig.Instance.Version = CurrentVersion;
     }
 
     private static ModConfig HandleMigrations(JObject json) {
@@ -78,7 +68,7 @@ public static class ConfigManager {
                 prevBl = json["StoneSearchBlackList"].Value<string>().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct();
                 json.Remove("StoneSearchBlackList");
                 json["StoneSearchBlackList"] = new JArray(prevBl);
-
+                json["Version"] = 1;
                 break;
         }
 
