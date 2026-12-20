@@ -42,7 +42,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
             RegenerateToolModes();
     }
 
-    private readonly OrderedDictionary<string, ModeData> modeDataStorage = new();
+    private static readonly OrderedDictionary<string, ModeData> modeDataStorage = new();
 
 	public override void OnLoaded(ICoreAPI Api) {
 		sapi = Api as ICoreServerAPI;
@@ -148,9 +148,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
         var textResults = readings.ToHumanReadable(serverPlayer.LanguageCode, ProspectingSystem.CodeToHandbook);
         serverPlayer.Info(textResults);
 
-        if (config.DebugMode) {
-            debugMessages.ForEach(msg => msg.Send(serverPlayer));
-        }
+        debugMessages.ForEach(m => m.Send(serverPlayer));
 
         delayedMessages.ForEach(msg => msg.Send(serverPlayer));
 

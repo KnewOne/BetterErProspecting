@@ -45,7 +45,7 @@ public class ProspectingSystem : ModSystem {
 
     public override bool ShouldLoad(EnumAppSide forSide) => forSide == EnumAppSide.Server;
 
-	public override void StartServerSide(ICoreServerAPI api) {
+    public override void StartServerSide(ICoreServerAPI api) {
 		base.StartServerSide(api);
         _sapi = api;
         pptTracker = api.ModLoader.GetModSystem<PptTracker>()!;
@@ -107,8 +107,8 @@ public class ProspectingSystem : ModSystem {
                 }
             });
 
-        if (nopageVariant.Count > 0) {
-            debugMessages.Add(new DelayedMessage("debug-bad-ppws-key", string.Join(", ", nopageVariant)));
+        if (Config.DebugMode) {
+            if (nopageVariant.Count > 0) debugMessages.Add(new DelayedMessage("debug-bad-ppws-key", string.Join(", ", nopageVariant)));
             debugMessages.Add(new DelayedMessage("debug-bad-ppws-key-expected", string.Join(", ", CodeToHandbook.Keys)));
         }
 
