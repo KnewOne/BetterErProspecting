@@ -3,26 +3,58 @@ using System.IO;
 using System.Linq;
 using BetterErProspecting.Patches;
 using BetterErProspecting.Prospecting;
+using BetterErProspecting.Tracking;
 using ConfigKit;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
 using Vintagestory.API.Datastructures;
+using Vintagestory.API.Server;
 
 namespace BetterErProspecting.Config;
 
-public static class ConfigManager {
+public class ConfigManager : ModSystem {
     public static event Action ReloadTools;
     private static ICoreAPI Api => BetterErProspect.Api;
     private static ModConfig Config => ModConfig.Instance;
+
+    private IServerNetworkChannel serverChannel;
+    private IClientNetworkChannel clientChannel;
+
+    private static string ChannelName => BetterErProspect.ModId + "-configChannel";
+
+    private static bool configSyncedByManager = true;
 
     public static void handle() {
         if (Api.ModLoader.IsModEnabled("configkit")) {
             SubscribeToConfigKit();
         } else if (Api.ModLoader.IsModEnabled("integratedmodmanager")) {
             Api.Event.RegisterEventBusListener(HandleIMM, filterByEventName: "imm." + BetterErProspect.ModId);
+        } else {
+            configSyncedByManager = false;
         }
+    }
+
+    public override void StartServerSide(ICoreServerAPI api) {
+        base.StartServerSide(api);
+
+        serverChannel = api.Network.RegisterChannel(ChannelName).RegisterMessageType<ModConfig>();
+
+        api.Event.PlayerJoin += player => {
+            if (!configSyncedByManager) serverChannel.SendPacket(Config, player);
+        };
+    }
+
+    public override void StartClientSide(ICoreClientAPI api) {
+        base.StartClientSide(api);
+        clientChannel = api.Network.RegisterChannel(ChannelName).RegisterMessageType<ModConfig>().SetMessageHandler((ModConfig mConfig) => {
+                ModConfig.Instance = mConfig;
+                api.StoreModConfig(Config, ModConfig.ConfigName);
+                doBusywork();
+            }
+        );
     }
 
     private static void HandleIMM(string eventName, ref EnumHandling handling, IAttribute data) {
