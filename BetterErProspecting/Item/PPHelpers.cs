@@ -100,11 +100,6 @@ public partial class ItemBetterErProspectingPick {
 
         string oreCode = block.Variant["type"]; // npe safe
 
-        // TODO: Remove boric crutch when mod author fixes variants for oil
-        if (oreCode == null && !handledBoric(block, ref oreCode!)) {
-            return false;
-        }
-
         if (!cache.TryGetValue(oreCode, out typeKey!)) {
             typeKey = ConvertChildRocks(oreCode);
             cache[oreCode] = typeKey;
@@ -143,12 +138,4 @@ public partial class ItemBetterErProspectingPick {
 		return true;
 	}
 
-    private static bool handledBoric(Block block, ref string oreCode) {
-        if (block.Code.Domain == "boricalchemy" && block.Code.Path.StartsWith("oily")) {
-            oreCode = block.Code.Path;
-            return true;
-        }
-
-        return false;
-    }
 }
