@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using BetterErProspecting.Patches;
 using BetterErProspecting.Prospecting;
-using BetterErProspecting.Tracking;
 using ConfigKit;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;

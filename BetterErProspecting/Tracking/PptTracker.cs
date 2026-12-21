@@ -184,8 +184,6 @@ public class PptTracker : ModSystem {
 			}
 
             Mod.Logger.Debug($"Loaded ppt data for {loaded.Count} ore codes from save");
-            // Remove sometime later ( 1.23 ?). Fixing a 1.22 initial mod release loss of data on manual save
-            sapi.Event.ServerRunPhase(EnumServerRunPhase.RunGame, FillOreDataFromReadings);
         }
 	}
 

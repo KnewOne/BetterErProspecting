@@ -46,37 +46,40 @@ public class ProspectingSystem : ModSystem {
         }
         private set;
     }
-
-
-    private static readonly List<ModeData> modModes = [
-        new("density", "textures/icons/heatmap.svg", (pick, w, p, s, b) => pick.ProbeDensity(w, p, s, b)) {
-            IsEnabled = () => Config.EnableDensityMode
-        },
-        new("node", "textures/icons/rocks.svg", (pick, w, p, s, b) => pick.ProbeNode(w, p, s, b), "bettererprospecting:node") {
-            IsEnabled = () => BetterErProspect.Api.World.Config.GetAsInt("propickNodeSearchRadius") > 0
-        },
-        new("proximity", "textures/icons/worldmap/spiral.svg", (pick, w, p, s, b) => pick.ProbeProximity(w, p, s, b), "bettererprospecting:proximity") {
-            IsEnabled = () => Config.AddProximityMode
-        },
-        new("stone", "textures/icons/probe_stone.svg", (pick, w, p, s, b) => pick.ProbeStone(w, p, s, b), "bettererprospecting:stone", BetterErProspect.ModId) {
-            IsEnabled = () => Config.AddStoneMode
-        },
-        new("borehole", "textures/icons/probe_borehole.svg", (pick, w, p, s, b) => pick.ProbeBorehole(w, p, s, b), "bettererprospecting:borehole", BetterErProspect.ModId) {
-            IsEnabled = () => Config.AddBoreHoleMode
-        }
-    ];
-
     public override void AssetsFinalize(ICoreAPI api) {
         base.AssetsFinalize(api);
-        RegenerateToolModes(api);
+        if (api is ICoreServerAPI or ICoreClientAPI { IsSinglePlayer: false }) {
+            RegenerateToolModes(api);
+        }
     }
 
     public override void Start(ICoreAPI api) {
         base.Start(api);
         _api = api;
-        modModes.ForEach(RegisterMode);
-        RegenerateToolModes(api);
-        ConfigManager.ReloadTools += OnReloadTools;
+
+        List<ModeData> modModes = [
+            new("density", "textures/icons/heatmap.svg", (pick, w, p, s, b) => pick.ProbeDensity(w, p, s, b)) {
+                IsEnabled = () => Config.EnableDensityMode
+            },
+            new("node", "textures/icons/rocks.svg", (pick, w, p, s, b) => pick.ProbeNode(w, p, s, b), "bettererprospecting:node") {
+                IsEnabled = () => BetterErProspect.Api.World.Config.GetAsInt("propickNodeSearchRadius") > 0
+            },
+            new("proximity", "textures/icons/worldmap/spiral.svg", (pick, w, p, s, b) => pick.ProbeProximity(w, p, s, b), "bettererprospecting:proximity") {
+                IsEnabled = () => Config.AddProximityMode
+            },
+            new("stone", "textures/icons/probe_stone.svg", (pick, w, p, s, b) => pick.ProbeStone(w, p, s, b), "bettererprospecting:stone", BetterErProspect.ModId) {
+                IsEnabled = () => Config.AddStoneMode
+            },
+            new("borehole", "textures/icons/probe_borehole.svg", (pick, w, p, s, b) => pick.ProbeBorehole(w, p, s, b), "bettererprospecting:borehole", BetterErProspect.ModId) {
+                IsEnabled = () => Config.AddBoreHoleMode
+            }
+        ];
+
+        // Avoid duplicate register on client
+        if (api is ICoreServerAPI or ICoreClientAPI { IsSinglePlayer: false }) {
+            modModes.ForEach(RegisterMode);
+            ConfigManager.ReloadTools += OnReloadTools;
+        }
     }
 
     public override void StartServerSide(ICoreServerAPI api) {
@@ -104,7 +107,6 @@ public class ProspectingSystem : ModSystem {
 
         CodeToHandbook = ppwsCodes
             .Concat(Config.CustomTrackedOres)
-            // .Concat(modSupportCodeToHandbook)
             .GroupBy(x => x.Key)
             .ToDictionary(g => g.Key, g => g.Last().Value);
     }
@@ -118,13 +120,9 @@ public class ProspectingSystem : ModSystem {
     /// <param name="modeData">Mode definition with the corresponding execution method</param>
     public static void RegisterMode(ModeData modeData) {
         var key = modeData.Skill.Code.Path;
-        if (modeDataStorage.TryGetValue(key, out var existing)) {
-            if (!ReferenceEquals(existing, modeData)) // single player guard
-                log.Error($"Trying to add an already existing mode {key}");
-            return;
+        if (!modeDataStorage.TryAdd(key, modeData)) {
+            log.Audit($"Trying to add an already existing mode {key}");
         }
-
-        modeDataStorage.Add(key, modeData);
     }
 
     private static void OnReloadTools() => RegenerateToolModes(_api);
@@ -466,6 +464,11 @@ public class ProspectingSystem : ModSystem {
 	public override void Dispose() {
         _sapi = null;
         modeDataStorage.Values.Foreach(item => item.Skill.Dispose());
+        modeDataStorage.Clear();
+        ToolModes.Foreach(item => item.Dispose());
+        ToolModes = [];
+        ObjectCacheUtil.Delete(_api, "proPickToolModes");
+        CodeToHandbook = null;
         ConfigManager.ReloadTools -= OnReloadTools;
 		base.Dispose();
 	}
