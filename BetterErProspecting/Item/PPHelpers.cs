@@ -30,8 +30,7 @@ public partial class ItemBetterErProspectingPick {
 		return specialOreCodeConversion.GetValueOrDefault(suffix, suffix);
 	}
 
-	public void WalkBlocksCylinder(BlockPos startPos, int radius, Action<Block, int, int, int> onBlock) {
-		var ba = sapi.World.BlockAccessor;
+    public void WalkBlocksCylinder(IWorldAccessor world, BlockPos startPos, int radius, Action<Block, int, int, int> onBlock) {
 		int startX = startPos.X;
 		int startY = startPos.InternalY;
 		int startZ = startPos.Z;
@@ -42,15 +41,14 @@ public partial class ItemBetterErProspectingPick {
 					int dx = x - startX;
 					int dz = z - startZ;
 					if (dx * dx + dz * dz > radius * radius) continue;
-					var block = ba.GetBlock(new BlockPos(x, y, z));
+                    var block = world.BlockAccessor.GetBlock(new BlockPos(x, y, z));
 					onBlock(block, x, y, z);
 				}
 			}
 		}
 	}
 
-	public void WalkBlocksSphere(BlockPos startPos, int radius, Action<Block, int, int, int> onBlock) {
-		var ba = sapi.World.BlockAccessor;
+    public void WalkBlocksSphere(IWorldAccessor world, BlockPos startPos, int radius, Action<Block, int, int, int> onBlock) {
 		int startX = startPos.X;
 		int startY = startPos.InternalY;
 		int startZ = startPos.Z;
@@ -63,7 +61,7 @@ public partial class ItemBetterErProspectingPick {
 					int dz = z - startZ;
 
 					if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
-					var block = ba.GetBlock(new BlockPos(x, y, z));
+                    var block = world.BlockAccessor.GetBlock(new BlockPos(x, y, z));
 					onBlock(block, x, y, z);
 				}
 			}

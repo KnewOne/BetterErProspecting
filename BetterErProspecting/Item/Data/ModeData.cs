@@ -1,4 +1,5 @@
-﻿using Vintagestory.API.Client;
+﻿using System;
+using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
 using Vintagestory.API.Server;
@@ -11,17 +12,17 @@ public class ModeData {
 	public SkillItem Skill;
 
     // Controlls whether the mode should appear in gui in case you want to controll it after config changes.
-    public bool Enabled = true;
+    public Func<bool>? IsEnabled { get; init; }
 
     /// <summary>
     /// Executes the probe mode. Returns damage dealt to the propick.
     /// </summary>
-    public System.Func<IWorldAccessor, IServerPlayer, ItemSlot, BlockSelection, int> Execute;
+    public Func<ItemBetterErProspectingPick, IWorldAccessor, IServerPlayer, ItemSlot, BlockSelection, int> Execute;
 
     public ModeData(
         string mode,
         string assetPath,
-        System.Func<IWorldAccessor, IServerPlayer, ItemSlot, BlockSelection, int> execute = null,
+        Func<ItemBetterErProspectingPick, IWorldAccessor, IServerPlayer, ItemSlot, BlockSelection, int> execute = null,
         string nameKey = null,
         string domain = "game") {
         TextureAssetLocation = $"{domain}:{assetPath}";

@@ -20,66 +20,10 @@ using BetterErProspecting.Extensions;
 
 namespace BetterErProspecting.Item;
 public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
-    ICoreServerAPI sapi;
-	SkillItem[] toolModes;
-
-    private static ILogger log => BetterErProspect.Logger;
+    static SkillItem[] toolModes => ProspectingSystem.ToolModes;
     private static ModConfig Config => BetterErProspect.Config;
 
-	public const int densityRadius = GlobalConstants.ChunkSize;
-    public static ModConfig config => ModConfig.Instance;
-
-
-    /// <summary>
-    ///  Register an outside mod's mode to the propick
-    /// </summary>
-    /// <param name="modeData">Mode definition with the corresponding execution method</param>
-    /// <param name="regenerateModes">Whether to immediately regenerate tool modes. Useful when adding multiple modes. Still need to call manually after</param>
-    public void RegisterMode(ModeData modeData, bool regenerateModes = true) {
-        if (!modeDataStorage.TryAdd(modeData.Skill.Code.Path, modeData))
-            log.Error($"Trying to add an already existing mode {modeData.Skill.Code.Path}");
-        if (regenerateModes)
-            RegenerateToolModes();
-    }
-
-    private static readonly OrderedDictionary<string, ModeData> modeDataStorage = new();
-
-	public override void OnLoaded(ICoreAPI Api) {
-		sapi = Api as ICoreServerAPI;
-        base.OnLoaded(Api);
-
-        var modModes = new List<ModeData> {
-            new("density", "textures/icons/heatmap.svg", ProbeDensity),
-            new("node", "textures/icons/rocks.svg", ProbeNode, "bettererprospecting:node"),
-            new("proximity", "textures/icons/worldmap/spiral.svg", ProbeProximity, "bettererprospecting:proximity"),
-            new("stone", "textures/icons/probe_stone.svg", ProbeStone, "bettererprospecting:stone", BetterErProspect.ModId),
-            new("borehole", "textures/icons/probe_borehole.svg", ProbeBorehole, "bettererprospecting:borehole", BetterErProspect.ModId)
-        };
-
-        modModes.ForEach(m => RegisterMode(m, false));
-        RegenerateToolModes();
-
-
-        ConfigManager.ReloadTools += RegenerateToolModes;
-    }
-
-    private void RegenerateToolModes() {
-        ObjectCacheUtil.Delete(api, "proPickToolModes");
-        toolModes = ObjectCacheUtil.GetOrCreate(api, "proPickToolModes", () => {
-            var density = modeDataStorage["density"];
-            density.Enabled = config.EnableDensityMode;
-            density.Skill.Name = config.NewDensityMode ? Lang.Get("bettererprospecting:density-block-based") : Lang.Get("Density Search Mode (Long range, chance based search)");
-
-            modeDataStorage["node"].Enabled = api.World.Config.GetAsInt("propickNodeSearchRadius") > 0;
-            modeDataStorage["proximity"].Enabled = config.AddProximityMode;
-            modeDataStorage["borehole"].Enabled = config.AddBoreHoleMode;
-            modeDataStorage["stone"].Enabled = config.AddStoneMode;
-
-            return modeDataStorage.Values.Where(m => m.Enabled).Select(m => m.Skill).ToArray();
-		});
-	}
-
-
+    public const int densityRadius = GlobalConstants.ChunkSize;
 
 	public override bool OnBlockBrokenWith(IWorldAccessor world, Entity byEntity, ItemSlot itemslot, BlockSelection blockSel, float dropQuantityMultiplier = 1) {
         IPlayer byPlayer = (byEntity as EntityPlayer)?.Player!;
@@ -91,8 +35,8 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
             if (tm >= 0 && breakIsPropickable(world, blockSel, ref dropQuantityMultiplier)) {
                 string skillItemCode = toolModes[tm].Code.Path;
 
-                if (modeDataStorage.TryGetValue(skillItemCode, out var modeData)) {
-                    damage = modeData.Execute(world, serverPlayer, itemslot, blockSel);
+                if (ProspectingSystem.modeDataStorage.TryGetValue(skillItemCode, out var modeData)) {
+                    damage = modeData.Execute(this, world, serverPlayer, itemslot, blockSel);
                 } else {
                     throw new ArgumentException($"Declared skill item code not handled for propick: {skillItemCode}");
                 }
@@ -109,17 +53,17 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 	}
 
 
-    private int ProbeNode(IWorldAccessor world, IServerPlayer serverPlayer, ItemSlot itemslot, BlockSelection blockSel) {
+    internal int ProbeNode(IWorldAccessor world, IServerPlayer serverPlayer, ItemSlot itemslot, BlockSelection blockSel) {
         ProbeBlockNodeMode(world, serverPlayer.Entity, itemslot, blockSel, api.World.Config.GetAsInt("propickNodeSearchRadius"));
         return 1;
     }
 
-    private int ProbeDensity(IWorldAccessor world, IServerPlayer serverPlayer, ItemSlot itemslot, BlockSelection blockSel) {
-        if (config.NewDensityMode) {
-            return ProbeBlockDensityMode(serverPlayer, blockSel);
+    internal int ProbeDensity(IWorldAccessor world, IServerPlayer serverPlayer, ItemSlot itemslot, BlockSelection blockSel) {
+        if (Config.NewDensityMode) {
+            return ProbeBlockDensityMode(world, serverPlayer, blockSel);
         }
 
-        if (config.OneShotDensity) {
+        if (Config.OneShotDensity) {
             PrintProbeResults(world, serverPlayer, itemslot, blockSel.Position);
             return 3;
         }
@@ -130,9 +74,10 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 
 
 	// Modded Density amount-based search. Square with chunkSize radius around current block. Whole mapheight
-    private int ProbeBlockDensityMode(IServerPlayer serverPlayer, BlockSelection blockSel) {
+    private int ProbeBlockDensityMode(IWorldAccessor world, IServerPlayer serverPlayer, BlockSelection blockSel) {
 		List<DelayedMessage> delayedMessages = [];
         List<DelayedMessage> debugMessages = [];
+        var sapi = (world.Api as ICoreServerAPI)!;
 
         Dictionary<string, int> codeToFoundCount = ProspectingSystem.GenerateBlockData(sapi, blockSel.Position, debugMessages);
 
@@ -153,12 +98,12 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
         delayedMessages.ForEach(msg => msg.Send(serverPlayer));
 
 
-        return config.NewDensityDmg;
+        return Config.NewDensityDmg;
 	}
 
 	// Sphere search
-    private int ProbeProximity(IWorldAccessor world, IServerPlayer serverPlayer, ItemSlot _, BlockSelection blockSel) {
-		int radius = config.ProximitySearchRadius;
+    internal int ProbeProximity(IWorldAccessor world, IServerPlayer serverPlayer, ItemSlot _, BlockSelection blockSel) {
+        int radius = Config.ProximitySearchRadius;
 
 		BlockPos pos = blockSel.Position.Copy();
 		int closestOre = -1;
@@ -166,7 +111,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 
         var blacklistedCodes = Config.DensityBlacklist.Distinct().ToHashSet();
 
-		WalkBlocksSphere(pos, radius, (walkBlock, x, y, z) => {
+        WalkBlocksSphere(world, pos, radius, (walkBlock, x, y, z) => {
             if (!IsOre(walkBlock, cache, out var _, out var typeKey)) return;
             if (blacklistedCodes.Contains(typeKey)) return;
 
@@ -179,7 +124,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 
 		string messageKey;
 
-		if (!config.ProximityVagueDescriptors) {
+        if (!Config.ProximityVagueDescriptors) {
 			messageKey = closestOre != -1
 				? "bettererprospecting:closest-ore-is"
 				: "bettererprospecting:closest-ore-not-found";
@@ -192,13 +137,13 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
             serverPlayer.Info(messageKey);
 		}
 
-        return config.ProximityDmg;
+        return Config.ProximityDmg;
 	}
 
 	// Square radius-based search
-    private int ProbeStone(IWorldAccessor world, IServerPlayer serverPlayer, ItemSlot __, BlockSelection blockSel) {
-		int walkRadius = config.StoneSearchRadius;
-        bool distanceSearch = !config.StonePercentSearch;
+    internal int ProbeStone(IWorldAccessor world, IServerPlayer serverPlayer, ItemSlot __, BlockSelection blockSel) {
+        int walkRadius = Config.StoneSearchRadius;
+        bool distanceSearch = !Config.StonePercentSearch;
 
 		StringBuilder sb = new StringBuilder();
         sb.AppendLine(serverPlayer.L("bettererprospecting:area-sample", walkRadius));
@@ -232,14 +177,14 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 
 		if (rockInfo.Count == 0) {
             serverPlayer.Info("bettererprospecting:no-rocks-near");
-            return config.StoneDmg;
+            return Config.StoneDmg;
 		}
 
         sb.AppendLine(serverPlayer.L("bettererprospecting:found-rocks"));
 
 		int totalRocks = rockInfo.Values.Sum(v => v.Count);
 
-		var output = config.StonePercentSearch
+        var output = Config.StonePercentSearch
 			? rockInfo.OrderByDescending(kvp => kvp.Value.Count).ToList()
 			: rockInfo.OrderBy(kvp => kvp.Value.Distance).ToList();
 
@@ -270,20 +215,20 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 			}
 		}
 
-		if (config.StoneSearchCreatesReadings) {
+        if (Config.StoneSearchCreatesReadings) {
 			world.Api.ModLoader.GetModSystem<ModSystemOreMap>()?.DidProbe(propickReading, serverPlayer);
 		}
 
         serverPlayer.Info(sb.ToString());
-        return config.StoneDmg;
+        return Config.StoneDmg;
 	}
 
 	// Cylinder Search
-    private int ProbeBorehole(IWorldAccessor world, IServerPlayer serverPlayer, ItemSlot __, BlockSelection blockSel) {
-		int radius = config.BoreholeRadius;
+    internal int ProbeBorehole(IWorldAccessor world, IServerPlayer serverPlayer, ItemSlot __, BlockSelection blockSel) {
+        int radius = Config.BoreholeRadius;
 		BlockFacing face = blockSel.Face;
 
-		if (!config.BoreholeScansOre && !config.BoreholeScansStone) {
+        if (!Config.BoreholeScansOre && !Config.BoreholeScansStone) {
             serverPlayer.Info("borehole-no-filter");
             return 1;
 		}
@@ -303,11 +248,10 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 
 		BlockPos blockPos = blockSel.Position.Copy();
 
-		WalkBlocksCylinder(blockPos, radius, (walkBlock, _, _, _) => {
-			if (config.BoreholeScansOre && IsOre(walkBlock, cache, out string fullKey, out string oreKey)) {
+        WalkBlocksCylinder(world, blockPos, radius, (walkBlock, _, _, _) => {
+            if (Config.BoreholeScansOre && IsOre(walkBlock, cache, out string fullKey, out string oreKey)) {
                 blockKeys.TryAdd(fullKey, ProspectingSystem.CodeToHandbook!.GetValueOrDefault(oreKey, null));
-			} else
-			if (config.BoreholeScansStone && IsRock(walkBlock, cache, out fullKey, out _)) {
+            } else if (Config.BoreholeScansStone && IsRock(walkBlock, cache, out fullKey, out _)) {
                 blockKeys.TryAdd(fullKey, null);
 			}
 
@@ -324,7 +268,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
         }
 
         serverPlayer.Info(sb.ToString());
-        return config.BoreholeDmg;
+        return Config.BoreholeDmg;
 	}
 
 	public override SkillItem[] GetToolModes(ItemSlot slot, IClientPlayer forPlayer, BlockSelection blockSel) {
@@ -334,7 +278,7 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 
         toolModes.Foreach(skill => {
             if (skill.Texture != null) return;
-            var asset = modeDataStorage[skill.Code.Path].TextureAssetLocation;
+            var asset = ProspectingSystem.modeDataStorage[skill.Code.Path].TextureAssetLocation;
             skill.Texture = capi.Gui.LoadSvgWithPadding(asset, 48, 48, 5, ColorUtil.WhiteArgb);
             skill.TexturePremultipliedAlpha = false;
         });
@@ -345,10 +289,5 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
     // ReSharper disable once NullnessAnnotationConflictWithJetBrainsAnnotations
     public override int GetToolMode(ItemSlot slot, IPlayer byPlayer, BlockSelection blockSel) {
         return Math.Min(toolModes.Length - 1, slot.Itemstack!.Attributes.GetInt("toolMode"));
-	}
-	public override void OnUnloaded(ICoreAPI coreApi) {
-        modeDataStorage.Values.Foreach(item => item.Skill.Dispose());
-        ConfigManager.ReloadTools -= RegenerateToolModes;
-		base.OnUnloaded(coreApi);
-	}
+    }
 }

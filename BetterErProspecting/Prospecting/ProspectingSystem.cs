@@ -2,6 +2,7 @@
 using BetterErProspecting.Extensions;
 using BetterErProspecting.Tracking;
 using ProperVersion;
+using Vintagestory.API.Client;
 using Vintagestory.API.Common.CommandAbbr;
 
 namespace BetterErProspecting.Prospecting;
@@ -29,9 +30,14 @@ using Vintagestory.ServerMods;
 public class ProspectingSystem : ModSystem {
 	private static ILogger logger => BetterErProspect.Logger;
     private static ModConfig Config => BetterErProspect.Config;
+    private static ILogger log => BetterErProspect.Logger;
 
     private PptTracker pptTracker;
+    private static ICoreAPI _api;
     private static ICoreServerAPI _sapi;
+    CancellationTokenSource _cts = new();
+
+    public static SkillItem[] ToolModes { get; private set; } = [];
 
     public static Dictionary<string, string> CodeToHandbook {
         get {
@@ -41,9 +47,37 @@ public class ProspectingSystem : ModSystem {
         private set;
     }
 
-    CancellationTokenSource _cts = new();
 
-    public override bool ShouldLoad(EnumAppSide forSide) => forSide == EnumAppSide.Server;
+    private static readonly List<ModeData> modModes = [
+        new("density", "textures/icons/heatmap.svg", (pick, w, p, s, b) => pick.ProbeDensity(w, p, s, b)) {
+            IsEnabled = () => Config.EnableDensityMode
+        },
+        new("node", "textures/icons/rocks.svg", (pick, w, p, s, b) => pick.ProbeNode(w, p, s, b), "bettererprospecting:node") {
+            IsEnabled = () => BetterErProspect.Api.World.Config.GetAsInt("propickNodeSearchRadius") > 0
+        },
+        new("proximity", "textures/icons/worldmap/spiral.svg", (pick, w, p, s, b) => pick.ProbeProximity(w, p, s, b), "bettererprospecting:proximity") {
+            IsEnabled = () => Config.AddProximityMode
+        },
+        new("stone", "textures/icons/probe_stone.svg", (pick, w, p, s, b) => pick.ProbeStone(w, p, s, b), "bettererprospecting:stone", BetterErProspect.ModId) {
+            IsEnabled = () => Config.AddStoneMode
+        },
+        new("borehole", "textures/icons/probe_borehole.svg", (pick, w, p, s, b) => pick.ProbeBorehole(w, p, s, b), "bettererprospecting:borehole", BetterErProspect.ModId) {
+            IsEnabled = () => Config.AddBoreHoleMode
+        }
+    ];
+
+    public override void AssetsFinalize(ICoreAPI api) {
+        base.AssetsFinalize(api);
+        RegenerateToolModes(api);
+    }
+
+    public override void Start(ICoreAPI api) {
+        base.Start(api);
+        _api = api;
+        modModes.ForEach(RegisterMode);
+        RegenerateToolModes(api);
+        ConfigManager.ReloadTools += OnReloadTools;
+    }
 
     public override void StartServerSide(ICoreServerAPI api) {
 		base.StartServerSide(api);
@@ -73,6 +107,37 @@ public class ProspectingSystem : ModSystem {
             // .Concat(modSupportCodeToHandbook)
             .GroupBy(x => x.Key)
             .ToDictionary(g => g.Key, g => g.Last().Value);
+    }
+
+
+    public static readonly System.Collections.Generic.OrderedDictionary<string, ModeData> modeDataStorage = new();
+
+    /// <summary>
+    ///  Register an outside mod's mode to the propicks
+    /// </summary>
+    /// <param name="modeData">Mode definition with the corresponding execution method</param>
+    public static void RegisterMode(ModeData modeData) {
+        var key = modeData.Skill.Code.Path;
+        if (modeDataStorage.TryGetValue(key, out var existing)) {
+            if (!ReferenceEquals(existing, modeData)) // single player guard
+                log.Error($"Trying to add an already existing mode {key}");
+            return;
+        }
+
+        modeDataStorage.Add(key, modeData);
+    }
+
+    private static void OnReloadTools() => RegenerateToolModes(_api);
+
+    public static void RegenerateToolModes(ICoreAPI api) {
+        ObjectCacheUtil.Delete(api, "proPickToolModes");
+        ToolModes = ObjectCacheUtil.GetOrCreate(api, "proPickToolModes", () => {
+            if (modeDataStorage.TryGetValue("density", out var density)) {
+                density.Skill.Name = Config.NewDensityMode ? Lang.Get("bettererprospecting:density-block-based") : Lang.Get("Density Search Mode (Long range, chance based search)");
+            }
+
+            return modeDataStorage.Values.Where(m => m.IsEnabled!.Invoke()).Select(m => m.Skill).ToArray();
+        });
     }
 
 
@@ -400,6 +465,8 @@ public class ProspectingSystem : ModSystem {
 
 	public override void Dispose() {
         _sapi = null;
+        modeDataStorage.Values.Foreach(item => item.Skill.Dispose());
+        ConfigManager.ReloadTools -= OnReloadTools;
 		base.Dispose();
 	}
 }

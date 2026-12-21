@@ -33,7 +33,7 @@ public class BuildContext : FrostingContext {
 		: base(context) {
 		BuildConfiguration = context.Argument("configuration", "Release");
 		SkipJsonValidation = context.Argument("skipJsonValidation", false);
-		var modInfo = context.DeserializeJsonFromFile<ModInfo>($"../{BuildContext.ProjectName}/modinfo.json");
+        var modInfo = context.DeserializeJsonFromFile<ModInfo>($"../{ProjectName}/modinfo.json");
 		Version = modInfo.Version;
 		Name = modInfo.ModID;
 	}
