@@ -100,7 +100,7 @@ public class ProspectingSystem : ModSystem {
                 if (blacklistedCodes.Contains(typeKey))
                     return;
 
-                if (CodeToHandbook.Keys.Contains(typeKey)) {
+                if (CodeToHandbook.ContainsKey(typeKey)) {
                     codeToFoundCount[typeKey] = codeToFoundCount.GetValueOrDefault(typeKey, 0) + 1;
                 } else if (isOre) {
                     nopageVariant.Add(typeKey);
