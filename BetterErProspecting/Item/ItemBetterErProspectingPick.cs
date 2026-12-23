@@ -81,22 +81,17 @@ public sealed partial class ItemBetterErProspectingPick : ItemProspectingPick {
 
         Dictionary<string, int> codeToFoundCount = ProspectingSystem.GenerateBlockData(sapi, blockSel.Position, debugMessages);
 
-        if (!ProspectingSystem.generateReadigs(sapi, blockSel.Position, codeToFoundCount, out PropickReading readings, out var updatePairs, delayedMessages: delayedMessages)) {
+        if (!ProspectingSystem.generateReadigs(sapi, blockSel.Position, codeToFoundCount, out PropickReading? readings, out var updatePairs, delayedMessages: delayedMessages, shouldUpdatePairs: true)) {
             return 1;
         }
 
-        var pptTracker = sapi.ModLoader.GetModSystem<PptTracker>();
-        pptTracker?.UpdatePpt(updatePairs);
-
-        sapi.ModLoader.GetModSystem<ModSystemOreMap>()?.DidProbe(readings, serverPlayer); // after updateppt, before .ToHumanReadable; latter modifies values, former needs to come to client first. Making a copy is expensive
-
+        // this adjusts the readings, so server never stores vanilla values. deep copy to solve ?
         var textResults = readings.ToHumanReadable(serverPlayer.LanguageCode, ProspectingSystem.CodeToHandbook);
+
+        sapi.ModLoader.GetModSystem<ModSystemOreMap>()?.DidProbe(readings, serverPlayer);
+
         serverPlayer.Info(textResults);
-
-        debugMessages.ForEach(m => m.Send(serverPlayer));
-
-        delayedMessages.ForEach(msg => msg.Send(serverPlayer));
-
+        debugMessages.Concat(delayedMessages).Foreach(msg => msg.Send(serverPlayer));
 
         return Config.NewDensityDmg;
 	}

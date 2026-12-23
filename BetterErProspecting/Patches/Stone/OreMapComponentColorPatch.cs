@@ -5,6 +5,7 @@ using Vintagestory.API.MathTools;
 using Vintagestory.GameContent;
 
 namespace BetterErProspecting.Patches.Stone;
+//Client
 
 [HarmonyPatch(typeof(OreMapComponent), "GetComponentColor")]
 // Adds rock- and ore- grouped readings dropdown option handling
@@ -19,9 +20,7 @@ public class OreMapComponentColorPatch {
         // Calculate the highest reading for the prefix filter
         double highestFactor = 0;
         foreach (var kvp in __instance.Reading.OreReadings) {
-            bool matches = filterByOreCode == "rock-"
-                ? kvp.Key.StartsWith("rock-")
-                : !kvp.Key.StartsWith("rock-");
+            bool matches = filterByOreCode == "rock-" ? kvp.Key.StartsWith("rock-") : !kvp.Key.StartsWith("rock-");
 
             if (matches && kvp.Value.TotalFactor > highestFactor)
                 highestFactor = kvp.Value.TotalFactor;

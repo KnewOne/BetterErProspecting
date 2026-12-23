@@ -2,16 +2,14 @@ using BetterErProspecting.Tracking;
 using HarmonyLib;
 using Vintagestory.GameContent;
 
-namespace BetterErProspecting.Patches;
+namespace BetterErProspecting.Patches.Density;
+//Client and Server
 
 [HarmonyPatch(typeof(PropickReading), nameof(PropickReading.ToHumanReadable))]
 [HarmonyPatchCategory(nameof(PatchManager.PatchCategory.NewDensity))]
-public class ReadingToHumanReadableOreAdjustFactor {
+// old readings might need to change factor when new update ppt tracker values; better than sending the whole reading
+public class ToHumanReadableAdjustFactor {
 	static void Prefix(PropickReading __instance) {
-        if (__instance.OreReadings == null)
-			return;
-
-		var pptTracker = BetterErProspect.Api.ModLoader.GetModSystem<PptTracker>();
-        pptTracker!.AdjustFactor(__instance.OreReadings);
+        PptTracker.AdjustFactor(__instance.OreReadings);
 	}
 }

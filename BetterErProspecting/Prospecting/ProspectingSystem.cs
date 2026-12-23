@@ -1,4 +1,5 @@
-﻿using BetterErProspecting.Config;
+﻿using System.Diagnostics.CodeAnalysis;
+using BetterErProspecting.Config;
 using BetterErProspecting.Extensions;
 using BetterErProspecting.Tracking;
 using ProperVersion;
@@ -32,7 +33,7 @@ public class ProspectingSystem : ModSystem {
     private static ModConfig Config => BetterErProspect.Config;
     private static ILogger log => BetterErProspect.Logger;
 
-    private static ICoreAPI _api = null!;
+    private static ICoreAPI? _api;
     private PptTracker pptTracker = null!;
 
     //Server
@@ -40,7 +41,7 @@ public class ProspectingSystem : ModSystem {
     private static ICoreServerAPI? _sapi;
 
     // Client
-    private static ModSystemOreMap modSystemOreMap = null!;
+    private static ModSystemOreMap? modSystemOreMap;
 
     public static SkillItem[] ToolModes { get; private set; } = [];
     public static Dictionary<string, string> CodeToHandbook {
@@ -52,7 +53,7 @@ public class ProspectingSystem : ModSystem {
             }
 
             // Client
-            return modSystemOreMap.prospectingMetaData.PageCodes;
+            return modSystemOreMap!.prospectingMetaData.PageCodes;
 
         }
         // Server sets by calculating
@@ -203,8 +204,8 @@ public class ProspectingSystem : ModSystem {
 
     /// Note: The readings aren't updated, that must be done manually from the update pairs.
     /// <returns>Bool stating if readings have been generated successfully</returns>
-    public static bool generateReadigs(ICoreServerAPI sapi, BlockPos blockPos, Dictionary<string, int> codeToFoundOre, out PropickReading? readings,
-        out List<(string oreCode, double ppt)> updatePairs, List<DelayedMessage>? delayedMessages = null) {
+    public static bool generateReadigs(ICoreServerAPI sapi, BlockPos blockPos, Dictionary<string, int> codeToFoundOre, [NotNullWhen(returnValue: true)] out PropickReading? readings,
+        out List<(string oreCode, double ppt)> updatePairs, List<DelayedMessage>? delayedMessages = null, bool shouldUpdatePairs = false) {
         delayedMessages ??= [];
 
         var world = sapi.World;
@@ -248,7 +249,7 @@ public class ProspectingSystem : ModSystem {
                 int[] blockColumn = ppws.GetRockColumn(blockPos.X, blockPos.Z);
                 ppws.depositsByCode[oreCode].GeneratorInst.GetPropickReading(blockPos, oreDist, blockColumn, out _, out double baseGameFactor);
 
-                // We will be overwriting this with the patch, but if mod is removed we keep it
+                // We will be overwriting this with the patch anyway
                 reading.TotalFactor = baseGameFactor;
             } else {
                 logger.Warning($"Oremap for orecode withOreMap: true, {oreCode} not found. Value changed in an existing world ? Generating with base 0.13 factor");
@@ -265,6 +266,10 @@ public class ProspectingSystem : ModSystem {
         if (PptTracker.ShouldReprospectNotify == 1) {
             delayedMessages.Add(new DelayedMessage("[BetterEr Prospecting] World requires a reprospect. Please ask a person with server control permissions to run '/btrpr reprospect' with a '/btrpr oreData` afterwards.",
                 GlobalConstants.GeneralChatGroup));
+        }
+
+        if (shouldUpdatePairs) {
+            sapi.ModLoader.GetModSystem<PptTracker>()!.UpdatePpt(updatePairs);
         }
 
         return true;
@@ -374,7 +379,7 @@ public class ProspectingSystem : ModSystem {
                     new ParallelOptions {
                         MaxDegreeOfParallelism = BetterErProspect.Config.ReprospectParellelism > 0 ? BetterErProspect.Config.ReprospectParellelism : Environment.ProcessorCount / 4,
                         CancellationToken = _cts.Token
-                    }, (reading, ct) => {
+                    }, (reading, _) => {
                         try {
                             int i = Interlocked.Increment(ref index) - 1;
                             var result = reading;
@@ -408,7 +413,7 @@ public class ProspectingSystem : ModSystem {
 				readings.AddRange(updatedReadings);
 			}
 
-            pptTracker?.UpdatePpt(localLists.ToList());
+            pptTracker.UpdatePpt([.. localLists]);
 
 			// Step 5: Serialize per player in parallel
             var savegame = _sapi.WorldManager.SaveGame;
@@ -489,14 +494,16 @@ public class ProspectingSystem : ModSystem {
 	#endregion
 
 	public override void Dispose() {
-        _sapi = null;
         modeDataStorage.Values.Foreach(item => item.Skill.Dispose());
         modeDataStorage.Clear();
+        modSystemOreMap = null;
         ToolModes.Foreach(item => item.Dispose());
         ToolModes = [];
-        ObjectCacheUtil.Delete(_api, "proPickToolModes");
         CodeToHandbook.Clear();
+        ObjectCacheUtil.Delete(_api!, "proPickToolModes");
         ConfigManager.ReloadTools -= OnReloadTools;
+        _sapi = null;
+        _api = null;
 		base.Dispose();
 	}
 }

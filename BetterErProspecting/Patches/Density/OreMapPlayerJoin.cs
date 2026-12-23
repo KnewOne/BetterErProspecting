@@ -5,8 +5,10 @@ using HarmonyLib;
 using Vintagestory.GameContent;
 
 namespace BetterErProspecting.Patches.Density;
+//Server
 
 [HarmonyPatch(typeof(ModSystemOreMap), "Event_PlayerJoin")]
+// Send to client codes with custom ores included
 public static class ModSystemOreMap_EventPlayerJoin_Patch {
     public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) {
         var matcher = new CodeMatcher(instructions);

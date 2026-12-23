@@ -234,32 +234,32 @@ public class PptTracker : ModSystem {
         serverChannel.BroadcastPacket(updatePacket);
 	}
 
-	public void AdjustFactor(PropickReading readings) {
-		foreach (var reading in readings.OreReadings) {
-			reading.Value.DepositCode = reading.Key;
-			AdjustFactor(reading.Value);
-		}
-	}
 
-	public void AdjustFactor(Dictionary<string, OreReading> OreReadings) {
-		foreach (var reading in OreReadings) {
-			reading.Value.DepositCode = reading.Key;
-			AdjustFactor(reading.Value);
-		}
-	}
-
-	public void AdjustFactor(List<PropickReading> readings) {
+    public static void AdjustFactor(List<PropickReading> readings) {
 		foreach (var reading in readings) {
 			AdjustFactor(reading);
 		}
 	}
 
+    public static void AdjustFactor(PropickReading readings) {
+        foreach (var reading in readings.OreReadings) {
+            reading.Value.DepositCode = reading.Key;
+            AdjustFactor(reading.Value);
+        }
+    }
 
-	public void AdjustFactor(OreReading reading) {
+    public static void AdjustFactor(Dictionary<string, OreReading> OreReadings) {
+        foreach (var reading in OreReadings) {
+            reading.Value.DepositCode = reading.Key;
+            AdjustFactor(reading.Value);
+        }
+    }
+
+    public static void AdjustFactor(OreReading reading) {
 		reading.TotalFactor = GetAdjustedFactor(reading);
 	}
 
-	public double GetAdjustedFactor(OreReading reading) {
+    public static double GetAdjustedFactor(OreReading reading) {
 		if (reading?.DepositCode == null || reading.DepositCode.StartsWith("rock-")) {
 			return reading?.TotalFactor ?? 0.0;
 		}

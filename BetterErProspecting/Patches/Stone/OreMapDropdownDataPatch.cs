@@ -5,6 +5,7 @@ using Vintagestory.API.Config;
 using Vintagestory.GameContent;
 
 namespace BetterErProspecting.Patches.Stone;
+//Client
 
 // Always because we need to handle previously created stone readings. Otherwise they will have ore-rock-{} format and not have a proper dropdown option
 // Adds dropdowns for ore and rock group/ per rock specific dropdowns

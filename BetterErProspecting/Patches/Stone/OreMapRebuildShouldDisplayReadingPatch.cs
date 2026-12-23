@@ -4,6 +4,7 @@ using HarmonyLib;
 using Vintagestory.GameContent;
 
 namespace BetterErProspecting.Patches.Stone;
+//Client
 
 [HarmonyPatch(typeof(OreMapLayer), "ShouldDisplayReading")]
 // Always because stone readings are still in save files

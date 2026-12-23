@@ -8,11 +8,12 @@ using Vintagestory.API.Config;
 using Vintagestory.GameContent;
 
 namespace BetterErProspecting.Patches.Stone;
+// Both
 
 // Processes "rock-" keys in PropickReading.ToHumanReadable (vanilla treats every key as an ore).
 // Lines starting with ">" in the comments below are the code we inject, the rest is vanilla.
 [HarmonyPatch(typeof(PropickReading), nameof(PropickReading.ToHumanReadable))]
-public class ReadingToHumanReadableStone {
+public class ToHumanReadableStone {
     private const string LogTag = "[ReadingToHumanReadableStone]";
     private const string RockPrefix = "rock-";
 
@@ -47,7 +48,7 @@ public class ReadingToHumanReadableStone {
         matcher
             .SetAndAdvance(OpCodes.Ldarg_1, null) // languageCode
             .SetAndAdvance(OpCodes.Ldloc_S, oreReading1)
-            .Insert(new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(ReadingToHumanReadableStone), nameof(ProcessStoneReading))));
+            .Insert(new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(ToHumanReadableStone), nameof(ProcessStoneReading))));
 
         return true;
     }
@@ -90,7 +91,7 @@ public class ReadingToHumanReadableStone {
             new CodeInstruction(OpCodes.Ldarg_1), // languageCode
             new CodeInstruction(OpCodes.Ldloc_S, key),
             new CodeInstruction(OpCodes.Ldloc_S, str4),
-            new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(ReadingToHumanReadableStone), nameof(ProcessTraceReading))),
+            new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(ToHumanReadableStone), nameof(ProcessTraceReading))),
             new CodeInstruction(OpCodes.Stloc_S, str4));
 
         return true;

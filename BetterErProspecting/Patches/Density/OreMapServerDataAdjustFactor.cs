@@ -6,16 +6,16 @@ using Vintagestory.API.Client;
 using Vintagestory.GameContent;
 
 namespace BetterErProspecting.Patches.Density;
+// Adjust when deserializing - this is for other mods
 
 [HarmonyPatch(typeof(OreMapLayer), nameof(OreMapLayer.OnDataFromServer))]
 [HarmonyPatchCategory(nameof(PatchManager.PatchCategory.NewDensity))]
-// Adjust when deserializing
-public class OreMapLayerOnDataFromServerAdjustFactorPatch {
+public class OreMapServerDataAdjustFactor {
 
     [HarmonyPriority(Priority.First)]
     static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) {
         var adjust = AccessTools.Method(
-            typeof(OreMapLayerOnDataFromServerAdjustFactorPatch),
+            typeof(OreMapServerDataAdjustFactor),
             nameof(AdjustReadings));
 
         var matcher = new CodeMatcher(instructions);
@@ -39,12 +39,7 @@ public class OreMapLayerOnDataFromServerAdjustFactorPatch {
     }
 
     public static List<PropickReading> AdjustReadings(List<PropickReading> readings) {
-        if (readings == null || BetterErProspect.Api is not ICoreClientAPI capi)
-            return readings;
-
-        var pptTracker = capi.ModLoader.GetModSystem<PptTracker>();
-        pptTracker?.AdjustFactor(readings);
-
+        PptTracker.AdjustFactor(readings);
         return readings;
     }
 }

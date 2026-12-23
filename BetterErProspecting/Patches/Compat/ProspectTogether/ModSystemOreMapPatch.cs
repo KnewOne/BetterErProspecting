@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using BetterErProspecting.Tracking;
 using HarmonyLib;
 using ProspectTogether;
 using ProspectTogether.Shared;
@@ -13,6 +14,7 @@ using Vintagestory.GameContent;
 using Constants = BetterErProspecting.Config.Constants;
 
 namespace BetterErProspecting.Patches.Compat.ProspectTogether;
+//Client
 
 // Changes TotalFactor * 5.5 to be * linear factor. everything else the same
 [HarmonyPatch(typeof(OreMapLayer), nameof(OreMapLayer.OnDataFromServer))]
@@ -21,10 +23,9 @@ public class OreMapLayerPatch {
     [HarmonyPrefix]
     [MethodImpl(MethodImplOptions.NoInlining)] // !!!!!
     static void Prefix(OreMapLayer __instance, byte[] data) {
-        ICoreClientAPI capi = (ICoreClientAPI)typeof(OreMapLayer).GetField("capi", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(__instance);
+        ICoreClientAPI capi = (ICoreClientAPI)typeof(OreMapLayer).GetField("capi", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(__instance)!;
 
-        // Obtain pageCodes
-        var pageCodes = capi!.ModLoader.GetModSystem<ModSystemOreMap>()!.prospectingMetaData.PageCodes;
+        var pageCodes = capi.ModLoader.GetModSystem<ModSystemOreMap>()!.prospectingMetaData.PageCodes;
 
         if (pageCodes is null) {
             capi.World.Logger.Error("pageCodes is null");
@@ -34,6 +35,7 @@ public class OreMapLayerPatch {
         ProspectTogetherModSystem mod = capi.ModLoader.GetModSystem<ProspectTogetherModSystem>()!;
 
         var results = SerializerUtil.Deserialize<List<PropickReading>>(data);
+        PptTracker.AdjustFactor(results);
 
         Dictionary<ChunkCoordinate, ProspectInfo> infos = new();
 

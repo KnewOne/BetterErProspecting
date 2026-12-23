@@ -7,8 +7,8 @@ namespace BetterErProspecting.Patches.Density;
 
 [HarmonyPatch(typeof(PropickReading), nameof(PropickReading.ToHumanReadable))]
 [HarmonyPriority(Priority.First)]
-// Include custom ore
-public class ToHumanReadablePageCodesPatch {
+// Include custom ore - for other mods
+public class ToHumanReadablePageCodes {
     static void Prefix(ref Dictionary<string, string> pageCodes) {
         pageCodes = ProspectingSystem.CodeToHandbook;
     }
