@@ -7,11 +7,11 @@ using Vintagestory.API.Common;
 namespace BetterErProspecting;
 
 public class BetterErProspect : ModSystem {
-	public static ILogger Logger { get; private set; }
-	public static ICoreAPI Api { get; private set; }
-	public static ModConfig Config => ModConfig.Instance;
-    public static Harmony harmony { get; private set; }
-    public static string ModId { get; private set; }
+    public static ILogger Logger { get; private set; } = null!;
+    public static ICoreAPI Api { get; private set; } = null!;
+    public static ModConfig Config => ModConfig.Instance;
+    public static Harmony harmony { get; private set; } = null!;
+    public static string ModId { get; private set; } = null!;
 
     public override void Start(ICoreAPI api) {
 		base.Start(api);

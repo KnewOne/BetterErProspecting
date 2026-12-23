@@ -9,6 +9,7 @@ namespace BetterErProspecting.Patches.Density;
 
 [HarmonyPatch(typeof(OreMapLayer), nameof(OreMapLayer.OnDataFromServer))]
 [HarmonyPatchCategory(nameof(PatchManager.PatchCategory.NewDensity))]
+// Adjust when deserializing
 public class OreMapLayerOnDataFromServerAdjustFactorPatch {
 
     [HarmonyPriority(Priority.First)]

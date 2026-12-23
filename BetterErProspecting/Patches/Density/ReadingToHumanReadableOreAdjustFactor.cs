@@ -8,10 +8,10 @@ namespace BetterErProspecting.Patches;
 [HarmonyPatchCategory(nameof(PatchManager.PatchCategory.NewDensity))]
 public class ReadingToHumanReadableOreAdjustFactor {
 	static void Prefix(PropickReading __instance) {
-		if (__instance?.OreReadings == null || BetterErProspect.Api == null)
+        if (__instance.OreReadings == null)
 			return;
 
 		var pptTracker = BetterErProspect.Api.ModLoader.GetModSystem<PptTracker>();
-		pptTracker.AdjustFactor(__instance.OreReadings);
+        pptTracker!.AdjustFactor(__instance.OreReadings);
 	}
 }

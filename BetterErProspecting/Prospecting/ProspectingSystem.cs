@@ -32,25 +32,32 @@ public class ProspectingSystem : ModSystem {
     private static ModConfig Config => BetterErProspect.Config;
     private static ILogger log => BetterErProspect.Logger;
 
-    private PptTracker pptTracker;
-    private static ICoreAPI _api;
-    private static ICoreServerAPI _sapi;
+    private static ICoreAPI _api = null!;
+    private PptTracker pptTracker = null!;
+
+    //Server
     CancellationTokenSource _cts = new();
+    private static ICoreServerAPI? _sapi;
+
+    // Client
+    private static ModSystemOreMap modSystemOreMap = null!;
 
     public static SkillItem[] ToolModes { get; private set; } = [];
-
     public static Dictionary<string, string> CodeToHandbook {
         get {
-            if (field == null) RecalculateCodes();
-            return field!;
+            // SP or Server
+            if (_sapi != null) {
+                if (field == null || field.Count == 0) RecalculateCodes();
+                return field!;
+            }
+
+            // Client
+            return modSystemOreMap.prospectingMetaData.PageCodes;
+
         }
-        private set;
-    }
-    public override void AssetsFinalize(ICoreAPI api) {
-        base.AssetsFinalize(api);
-        if (api is ICoreServerAPI or ICoreClientAPI { IsSinglePlayer: false }) {
-            RegenerateToolModes(api);
-        }
+        // Server sets by calculating
+        // Client sets by setting from ModSystemOreMap after broadcast from server
+        set;
     }
 
     public override void Start(ICoreAPI api) {
@@ -101,14 +108,30 @@ public class ProspectingSystem : ModSystem {
 			.EndSub();
 	}
 
-    public static void RecalculateCodes() {
-        if (_sapi == null) return; // singleplayer bullshit
-        var ppwsCodes = ObjectCacheUtil.TryGet<ProPickWorkSpace>(_sapi, "propickworkspace")!.pageCodes;
+    public override void StartClientSide(ICoreClientAPI api) {
+        base.StartClientSide(api);
+        modSystemOreMap = api.ModLoader.GetModSystem<ModSystemOreMap>()!;
+    }
 
-        CodeToHandbook = ppwsCodes
+    public override void AssetsFinalize(ICoreAPI api) {
+        base.AssetsFinalize(api);
+        if (api is ICoreServerAPI or ICoreClientAPI { IsSinglePlayer: false }) {
+            RegenerateToolModes(api);
+        }
+    }
+
+    public static void RecalculateCodes() {
+        if (_sapi == null) return;
+
+        var ppws = ObjectCacheUtil.TryGet<ProPickWorkSpace>(_sapi, "propickworkspace")!;
+        if (ppws.pageCodes.Count == 0) log.Error("Trying to recalculate codes before propick workspace finished loading, contact author");
+
+        CodeToHandbook = ppws.pageCodes
             .Concat(Config.CustomTrackedOres)
             .GroupBy(x => x.Key)
             .ToDictionary(g => g.Key, g => g.Last().Value);
+
+        _sapi.Network.GetChannel("oremap").BroadcastPacket(new ProspectingMetaData { PageCodes = CodeToHandbook });
     }
 
 
@@ -125,7 +148,7 @@ public class ProspectingSystem : ModSystem {
         }
     }
 
-    private static void OnReloadTools() => RegenerateToolModes(_api);
+    private static void OnReloadTools() => RegenerateToolModes(_api!);
 
     public static void RegenerateToolModes(ICoreAPI api) {
         ObjectCacheUtil.Delete(api, "proPickToolModes");
@@ -139,7 +162,7 @@ public class ProspectingSystem : ModSystem {
     }
 
 
-    public static Dictionary<string, int> GenerateBlockData(ICoreServerAPI api, BlockPos blockPos, List<DelayedMessage> debugMessages = null) {
+    public static Dictionary<string, int> GenerateBlockData(ICoreServerAPI api, BlockPos blockPos, List<DelayedMessage>? debugMessages = null) {
         debugMessages ??= [];
         const int radius = ItemBetterErProspectingPick.densityRadius;
 
@@ -180,13 +203,13 @@ public class ProspectingSystem : ModSystem {
 
     /// Note: The readings aren't updated, that must be done manually from the update pairs.
     /// <returns>Bool stating if readings have been generated successfully</returns>
-    public static bool generateReadigs(ICoreServerAPI sapi, BlockPos blockPos, Dictionary<string, int> codeToFoundOre, out PropickReading readings,
-        out List<(string oreCode, double ppt)> updatePairs, List<DelayedMessage> delayedMessages = null) {
+    public static bool generateReadigs(ICoreServerAPI sapi, BlockPos blockPos, Dictionary<string, int> codeToFoundOre, out PropickReading? readings,
+        out List<(string oreCode, double ppt)> updatePairs, List<DelayedMessage>? delayedMessages = null) {
         delayedMessages ??= [];
 
         var world = sapi.World;
         var deposits = sapi.ModLoader.GetModSystem<GenDeposits>()?.Deposits;
-        ProPickWorkSpace ppws = ObjectCacheUtil.TryGet<ProPickWorkSpace>(world.Api, "propickworkspace");
+        ProPickWorkSpace ppws = ObjectCacheUtil.TryGet<ProPickWorkSpace>(world.Api, "propickworkspace")!;
         if (deposits == null) {
             readings = null;
             updatePairs = [];
@@ -222,7 +245,7 @@ public class ProspectingSystem : ModSystem {
                 float posXInRegionOre = (float)lx / regsize * noiseSize;
                 float posZInRegionOre = (float)lz / regsize * noiseSize;
                 int oreDist = map.GetUnpaddedColorLerped(posXInRegionOre, posZInRegionOre);
-                int[] blockColumn = ppws!.GetRockColumn(blockPos.X, blockPos.Z);
+                int[] blockColumn = ppws.GetRockColumn(blockPos.X, blockPos.Z);
                 ppws.depositsByCode[oreCode].GeneratorInst.GetPropickReading(blockPos, oreDist, blockColumn, out _, out double baseGameFactor);
 
                 // We will be overwriting this with the patch, but if mod is removed we keep it
@@ -276,7 +299,7 @@ public class ProspectingSystem : ModSystem {
     private readonly Lock notifyLock = new();
 
 	// This might create lag or memory issues. Need more feedback on large world/many players
-	public async Task ReprospectTask(IServerPlayer caller, IServerPlayer targetPlayer) {
+    public async Task ReprospectTask(IServerPlayer? caller, IServerPlayer? targetPlayer) {
         int processed = 0;
         int lastPercentNotified = -1;
         DateTime lastNotifyTime = DateTime.UtcNow;
@@ -284,7 +307,7 @@ public class ProspectingSystem : ModSystem {
         try {
             logger.Notification("Reprospecting started by {0} on {1}", caller == null ? "console" : caller.PlayerName, targetPlayer == null ? "all" : $"{targetPlayer} player");
 
-            var oml = _sapi.ModLoader.GetModSystem<WorldMapManager>().MapLayers.FirstOrDefault(ml => ml is OreMapLayer) as OreMapLayer;
+            var oml = _sapi!.ModLoader.GetModSystem<WorldMapManager>()!.MapLayers.FirstOrDefault(ml => ml is OreMapLayer) as OreMapLayer;
 
 			if (oml == null) {
 				return;
@@ -343,7 +366,7 @@ public class ProspectingSystem : ModSystem {
 				await Task.WhenAll(chunksToLoad.Select(c => EnsureChunkLoaded(c.cx, c.cz)));
 
 				// Step 3: Process readings in parallel
-                var updatedReadings = new PropickReading[readings.Count];
+                var updatedReadings = new PropickReading?[readings.Count];
                 int index = 0;
 
                 await Parallel.ForEachAsync(
@@ -351,28 +374,32 @@ public class ProspectingSystem : ModSystem {
                     new ParallelOptions {
                         MaxDegreeOfParallelism = BetterErProspect.Config.ReprospectParellelism > 0 ? BetterErProspect.Config.ReprospectParellelism : Environment.ProcessorCount / 4,
                         CancellationToken = _cts.Token
-                    },
-                    async (reading, ct) => {
-                        int i = Interlocked.Increment(ref index) - 1;
-                        var result = reading;
-                        var readingBlock = reading.Position.AsBlockPos;
-                        var readingChunk = _sapi.WorldManager.GetChunk(readingBlock);
+                    }, (reading, ct) => {
+                        try {
+                            int i = Interlocked.Increment(ref index) - 1;
+                            var result = reading;
+                            var readingBlock = reading.Position.AsBlockPos;
+                            var readingChunk = _sapi.WorldManager.GetChunk(readingBlock);
 
-                        if (readingChunk != null) {
-                            generateReadigs(
-                                _sapi,
-                                readingBlock,
-                                GenerateBlockData(_sapi, readingBlock),
-                                out PropickReading newReading,
-                                out List<(string oreCode, double ppt)> updatePairs
-                            );
-                            updatePairs.ForEach(localLists.Enqueue);
-                            result = newReading;
+                            if (readingChunk != null) {
+                                generateReadigs(
+                                    _sapi,
+                                    readingBlock,
+                                    GenerateBlockData(_sapi, readingBlock),
+                                    out PropickReading? newReading,
+                                    out List<(string oreCode, double ppt)> updatePairs
+                                );
+                                updatePairs.ForEach(localLists.Enqueue);
+                                result = newReading;
+                            }
+
+                            Interlocked.Increment(ref processed);
+                            NotifyCallerProgressIfNeeded();
+                            updatedReadings[i] = result;
+                            return ValueTask.CompletedTask;
+                        } catch (Exception exception) {
+                            return ValueTask.FromException(exception);
                         }
-
-                        Interlocked.Increment(ref processed);
-                        NotifyCallerProgressIfNeeded();
-                        updatedReadings[i] = result;
                     }
                 );
 
@@ -412,7 +439,7 @@ public class ProspectingSystem : ModSystem {
     private Task EnsureChunkLoaded(int cx, int cz) {
         return chunkLoadTasks.GetOrAdd((cx, cz), _ => {
             var tcs = new TaskCompletionSource();
-            var chunk = _sapi.WorldManager.GetMapChunk(cx, cz);
+            var chunk = _sapi!.WorldManager.GetMapChunk(cx, cz);
             if (chunk != null) {
                 tcs.SetResult();
                 return tcs.Task;
@@ -468,7 +495,7 @@ public class ProspectingSystem : ModSystem {
         ToolModes.Foreach(item => item.Dispose());
         ToolModes = [];
         ObjectCacheUtil.Delete(_api, "proPickToolModes");
-        CodeToHandbook = null;
+        CodeToHandbook.Clear();
         ConfigManager.ReloadTools -= OnReloadTools;
 		base.Dispose();
 	}
